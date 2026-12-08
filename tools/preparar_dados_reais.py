@@ -284,10 +284,12 @@ def qualidade(seg, r, tb, eventos, fonte, ref):
 
 
 def resume_etapas(seg, perfil):
-    from nucleo import ModeloFC, Perfil
+    from nucleo import ARQUIVO_MODELO_PUBLICO, ModeloFC, Perfil
     p = Perfil(perfil["idade"], perfil["fc_repouso"], perfil["sexo"], perfil["peso_kg"],
                perfil["altura_cm"], perfil.get("vel_max", 12.0))
-    modelo = ModeloFC()
+    # Sempre o modelo público: fc_modelo e residuo medem o erro dele, que é o que a
+    # correção do modo combinado (treinar_modelo.py) ajusta.
+    modelo = ModeloFC(ARQUIVO_MODELO_PUBLICO)
     modelo.deslocamento = 0.0   # previsão "crua" do modelo, para comparar com o medido
 
     linhas = []

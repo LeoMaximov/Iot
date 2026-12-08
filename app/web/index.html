@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>GCP-Esteira</title>
+  <meta name="description" content="Guia de cardio na esteira: cadastro, treino ao vivo e histórico">
+  <meta name="theme-color" content="#1757ac">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <!-- iOS: instalar pela opção "Adicionar à Tela de Início" do Safari -->
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="GCP-Esteira">
+  <link rel="apple-touch-icon" href="/icones/icone-180.png">
+  <link rel="icon" href="/icones/icone-192.png" type="image/png">
+  <link rel="stylesheet" href="/estilo.css">
+  <script src="/vetores.js" defer></script>
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header class="topo">
+    <a href="#/" class="marca" aria-label="Início">
+      <img src="/icones/icone-192.png" alt="" width="28" height="28">
+      <span>GCP-Esteira</span>
+    </a>
+    <span id="conexao" class="conexao" role="status" aria-live="polite"></span>
+  </header>
+  <div id="faixa-sessao" class="faixa-sessao" role="status" hidden></div>
+  <main id="tela" tabindex="-1">
+    <p class="carregando">Carregando…</p>
+  </main>
+  <nav id="abas" class="abas" aria-label="Área do participante" hidden>
+    <a href="#/" data-aba=""><span class="icone-aba"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg></span>Início</a>
+    <a href="#/treino" data-aba="treino"><span class="icone-aba"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16l13-8z"/></svg></span>Treinar</a>
+    <a href="#/historico" data-aba="historico"><span class="icone-aba"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18M6 16v-5M11 16V6M16 16v-8M21 16v-3"/></svg></span>Histórico</a>
+    <a href="#/perfil" data-aba="perfil"><span class="icone-aba"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-6 8-6s8 2 8 6"/></svg></span>Perfil</a>
+  </nav>
+  <noscript><p class="aviso">Este app precisa de JavaScript.</p></noscript>
+</body>
+</html>

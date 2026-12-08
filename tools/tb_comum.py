@@ -26,9 +26,15 @@ class ThingsBoard:
     def __init__(self, url, usuario, senha):
         self.url = url.rstrip("/")
         self.sessao = requests.Session()
+        self._usuario, self._senha = usuario, senha
+        self.entrar()
+
+    def entrar(self):
+        """Faz login e guarda o token. Chamado de novo quando o token expira (HTTP 401)."""
         try:
             resposta = self.sessao.post(f"{self.url}/api/auth/login",
-                                        json={"username": usuario, "password": senha}, timeout=10)
+                                        json={"username": self._usuario, "password": self._senha},
+                                        timeout=10)
         except requests.ConnectionError:
             sys.exit(f"Não foi possível conectar a {self.url}. O ThingsBoard está no ar?")
         if resposta.status_code != 200:

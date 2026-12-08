@@ -1,0 +1,59 @@
+{
+  "modo": "combinado",
+  "etapas_reais": 11,
+  "sessoes": 7,
+  "voluntarios": 3,
+  "avaliacao": "um(a) voluntário fora por vez",
+  "margem_inicial": 0.0,
+  "metricas": [
+    {
+      "modelo": "só dataset público (atual)",
+      "n": 11,
+      "mae": 40.65958234772095,
+      "r2": -6.7106584220857055,
+      "vies": -40.65958234772095,
+      "por_grupo": {
+        "V02": 32.727768511289895,
+        "V03": 35.7842280563915,
+        "V06": 51.483797016373686
+      }
+    },
+    {
+      "modelo": "mediana por velocidade (fora da amostra)",
+      "n": 11,
+      "mae": 17.03636363636364,
+      "r2": -0.9930227077856082,
+      "vies": -5.290909090909093,
+      "por_grupo": {
+        "V02": 9.4,
+        "V03": 11.55,
+        "V06": 28.250000000000007
+      }
+    },
+    {
+      "modelo": "público + correção constante",
+      "n": 11,
+      "mae": 20.65958234772095,
+      "r2": -1.4442444463859405,
+      "vies": -20.65958234772095,
+      "por_grupo": {
+        "V02": 12.727768511289895,
+        "V03": 15.784228056391498,
+        "V06": 31.483797016373686
+      }
+    },
+    {
+      "modelo": "público + correção por velocidade",
+      "n": 11,
+      "mae": 31.072969207872656,
+      "r2": -3.669195191377246,
+      "vies": -31.072969207872656,
+      "por_grupo": {
+        "V02": 27.557745051330613,
+        "V03": 26.779184588598334,
+        "V06": 38.00317194455351
+      }
+    }
+  ],
+  "escolhido": "público + correção constante"
+}

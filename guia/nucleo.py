@@ -16,7 +16,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from statistics import median
 
-ARQUIVO_MODELO = Path(__file__).with_name("modelo_fc.joblib")
+# Produção: modelo público + correção pelas coletas (treinar_modelo.py --modo
+# combinado). Se o arquivo faltar, o guia usa o modelo só do dataset público.
+ARQUIVO_MODELO = Path(__file__).with_name("modelo_fc_combinado.joblib")
+ARQUIVO_MODELO_PUBLICO = Path(__file__).with_name("modelo_fc.joblib")
 
 VEL_MIN = 3.0          # km/h, caminhada lenta
 PASSO_VEL = 0.5        # resolução de velocidade das esteiras comuns
@@ -25,7 +28,15 @@ MARGEM_BPM = 5.0       # tolerância fora da zona antes de ajustar
 COBERTURA_MIN = 0.5    # fração mínima de leituras válidas para decidir
 LIMITE_SEGURANCA = 0.95  # fração da FC máxima que dispara o alerta (RF07)
 DURACAO_MIN_AUMENTO = 60  # s; etapas mais curtas não justificam aumentar a velocidade
-MARGEM_INICIAL = 20.0 # BPM somados à previsão do modelo antes de qualquer medida do usuário
+# BPM somados à previsão do modelo antes de qualquer medida do usuário. Vale só
+# para o modelo público (reserva, sem campo "margem_inicial" no arquivo). O modelo
+# de produção (combinado) traz a própria margem, medida nas coletas.
+MARGEM_INICIAL = 20.0
+# Teto de velocidade do aquecimento e do desaquecimento: caminhada rápida. Com o
+# modelo de produção, a zona 1 só seria alcançada no trote (o modelo prevê a mesma
+# FC de 3 a 5 km/h), e o guia começaria o treino correndo.
+VEL_MAX_AQUECIMENTO = 6.0    # km/h
+ETAPAS_CAMINHADA = {"AQUECER", "DESAQUECER"}
 
 
 # ---------------------------------------------------------------------------
@@ -82,7 +93,15 @@ TREINOS = {
     # regime e virar linha de treino; a 2ª LEVE mostra a FC na descida.
     "validacao": [("AQUECER", 1, 180), ("LEVE", 2, 240), ("MODERADO", 3, 240),
                   ("LEVE", 2, 180), ("DESAQUECER", 1, 180)],
+    # Treinos personalizados para teste: aparecem no app em um grupo próprio.
+    "teste_10min": [("AQUECER", 1, 120), ("LEVE", 2, 120), ("MODERADO", 3, 240),
+                    ("FORTE", 4, 60), ("DESAQUECER", 1, 60)],          # 600 s
+    "teste_5min": [("AQUECER", 1, 60), ("MODERADO", 3, 180), ("DESAQUECER", 1, 60)],  # 300 s
+    # Só para testar o fluxo (início, troca de etapa no painel, fim e histórico).
+    # As etapas são curtas demais para a FC responder: não geram linha de treino.
+    "teste_1min": [("AQUECER", 1, 20), ("MODERADO", 3, 20), ("DESAQUECER", 1, 20)],   # 60 s
 }
+TREINOS_PERSONALIZADOS = {"teste_10min", "teste_5min", "teste_1min"}
 
 
 # ---------------------------------------------------------------------------
@@ -96,17 +115,18 @@ class ModeloFC:
     serve só para o sistema funcionar antes do treino do modelo.
     """
 
-    def __init__(self, caminho=ARQUIVO_MODELO):
+    def __init__(self, caminho=None):
         self.pacote = None
+        if caminho is None:
+            caminho = ARQUIVO_MODELO if ARQUIVO_MODELO.exists() else ARQUIVO_MODELO_PUBLICO
+        self.caminho = Path(caminho)
         if Path(caminho).exists():
             import joblib
             self.pacote = joblib.load(caminho)
-        # Correção pessoal, em BPM. O dataset é de testes incrementais com pessoas
-        # treinadas, em que a FC ainda não estabilizou em cada velocidade; o modelo
-        # tende a prever FC baixa demais (velocidade alta demais) para um usuário
-        # comum. Sem calibração, o guia parte da margem e sobe se a FC permitir.
-        # Um modelo treinado com dados reais em regime traz a própria margem, medida
-        # fora da amostra (treinar_modelo.py --modo combinado/reais).
+        # Correção pessoal, em BPM. Parte da margem inicial (ver MARGEM_INICIAL) e é
+        # ajustada pelas medidas do usuário durante o treino. Um modelo treinado com
+        # dados reais em regime traz a própria margem, medida fora da amostra
+        # (treinar_modelo.py --modo combinado/reais).
         self.deslocamento = (self.pacote.get("margem_inicial", MARGEM_INICIAL)
                              if self.pacote is not None else 0.0)
 
@@ -165,12 +185,17 @@ class ModeloCorrigido:
         return self.base.predict(X) + self.intercepto + self.inclinacao * X["vel"].to_numpy()
 
 
+def limita_velocidade(nome, vel):
+    """Aquecimento e desaquecimento ficam na caminhada, qualquer que seja o modelo."""
+    return min(vel, VEL_MAX_AQUECIMENTO) if nome in ETAPAS_CAMINHADA else vel
+
+
 def gerar_plano(perfil, treino, modelo, escala=1.0):
     """Traduz o tipo de treino em etapas com velocidade e faixa de BPM."""
     plano = []
     for nome, zona, duracao in TREINOS[treino]:
         bpm_min, bpm_max = perfil.zona(zona)
-        vel = modelo.velocidade_para(perfil, (bpm_min + bpm_max) / 2)
+        vel = limita_velocidade(nome, modelo.velocidade_para(perfil, (bpm_min + bpm_max) / 2))
         plano.append(Etapa(nome, zona, max(10, round(duracao * escala)), vel, bpm_min, bpm_max))
     return plano
 
@@ -290,6 +315,7 @@ class Condutor:
             # Recalcula com o modelo já personalizado e soma a correção da zona.
             base = self.modelo.velocidade_para(self.perfil, (e.bpm_min + e.bpm_max) / 2)
             e.vel = min(self.perfil.vel_max, max(VEL_MIN, base + self.ajuste[e.zona]))
+            e.vel = limita_velocidade(e.nome, e.vel)
         return Evento(t, "etapa", f"{e.nome} {indice + 1}/{len(self.plano)}: {e.vel:.1f} km/h "
                       f"por {e.duracao} s, alvo {e.bpm_min:.0f}-{e.bpm_max:.0f} BPM",
                       {"indice": indice})
@@ -347,6 +373,9 @@ class Condutor:
                         prox.duracao += 30
                         texto += " e alonga a próxima recuperação em 30 s"
                         break
+        elif bpm < e.bpm_min - MARGEM_BPM and e.nome in ETAPAS_CAMINHADA:
+            texto = f"abaixo da zona, mas {e.nome.lower()} fica na caminhada: mantém"
+            decisao = "manter"
         elif bpm < e.bpm_min - MARGEM_BPM:
             self.ajuste[e.zona] = min(AJUSTE_MAX, self.ajuste[e.zona] + PASSO_VEL)
             texto, decisao = "abaixo da zona: aumenta 0,5 km/h", "aumentar"

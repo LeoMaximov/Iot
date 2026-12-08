@@ -1,13 +1,13 @@
 // Modelo de configuração do TFT_eSPI para o painel do GCP-Esteira.
 //
-// Fica em docs/ (e não na pasta do sketch) para não ser incluído por engano na
+// Fica em firmware/ (e não na pasta do sketch) para não ser incluído por engano na
 // compilação. O TFT_eSPI não lê este arquivo daqui: copie-o por cima de
 //   Documentos/Arduino/libraries/TFT_eSPI/User_Setup.h
 // depois de preencher a pinagem.
 //
 // O que já se sabe (pelo código e pela descrição do projeto):
 //   - controlador ST7789;
-//   - backlight no GPIO 4 (receptora.ino liga esse pino no setup);
+//   - backlight no GPIO 4 (painel.ino liga esse pino no setup);
 //   - a interface é desenhada para 240 px de largura e usa até y = 232,
 //     o que indica um módulo 240x240. CONFIRMAR no display.
 // Pinagem conferida na montagem (fios do display -> ESP32):
@@ -30,7 +30,7 @@
 #define TFT_BL    4
 #define TFT_BACKLIGHT_ON HIGH
 
-// Fontes usadas por receptora.ino (2 e 4).
+// Fontes usadas por painel.ino (2 e 4).
 #define LOAD_GLCD
 #define LOAD_FONT2
 #define LOAD_FONT4

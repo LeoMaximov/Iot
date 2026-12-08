@@ -1,7 +1,7 @@
 // pacote.h — formato do pacote ESP-NOW do GCP-Esteira (braçadeira -> painel).
 //
-// ATENÇÃO: este arquivo existe em duas cópias idênticas, emissora/pacote.h e
-// receptora/pacote.h, porque o Arduino só enxerga arquivos dentro da pasta do
+// ATENÇÃO: este arquivo existe em duas cópias idênticas, firmware/bracadeira/pacote.h e
+// firmware/painel/pacote.h, porque o Arduino só enxerga arquivos dentro da pasta do
 // sketch. Ao alterar um, copie para o outro e incremente PACOTE_VERSAO.
 #pragma once
 #include <stdint.h>

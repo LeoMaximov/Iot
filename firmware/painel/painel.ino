@@ -18,7 +18,7 @@
 #include "secrets.h"
 #include <esp_mac.h>
 
-// MAC do rádio Wi-Fi lido direto da eFuse (ver macDesta() em emissora.ino).
+// MAC do rádio Wi-Fi lido direto da eFuse (ver macDesta() em bracadeira.ino).
 String macDesta() {
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
@@ -530,7 +530,7 @@ void setup() {
   WiFi.setSleep(false);         // com economia de energia o ESP-NOW perde pacotes
   Serial.print("MAC desta placa (receptora): ");
   Serial.println(macDesta());
-  Serial.println("  -> confira com MAC_RECEPTORA em emissora.ino");
+  Serial.println("  -> confira com MAC_RECEPTORA em bracadeira.ino");
 
   if (esp_now_init() != ESP_OK) {
     Serial.println("[ERRO] Falha ao iniciar o ESP-NOW");
