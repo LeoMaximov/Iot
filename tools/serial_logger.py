@@ -120,7 +120,30 @@ def main():
                 break
             if parar is not None and parar.exists():
                 break
-            bruto = porta.readline()
+            try:
+                bruto = porta.readline()
+            except (serial.SerialException, OSError) as erro:
+                # Cabo com mau contato ou placa reiniciando: registra e tenta reabrir,
+                # em vez de encerrar a gravação. t_pc segue contando do mesmo início.
+                aviso = f"[{agora - t0:7.1f} s] porta perdida ({erro}); tentando reabrir"
+                print(aviso)
+                log.write(aviso + "\n")
+                try:
+                    porta.close()
+                except (serial.SerialException, OSError):
+                    pass
+                while not (parar is not None and parar.exists()) and not (
+                        args.duracao and (time.monotonic() - t0) >= args.duracao):
+                    time.sleep(2)
+                    try:
+                        porta.open()
+                    except (serial.SerialException, OSError):
+                        continue
+                    aviso = f"[{time.monotonic() - t0:7.1f} s] porta reaberta"
+                    print(aviso)
+                    log.write(aviso + "\n")
+                    break
+                continue
             if not bruto:
                 continue
             linha = bruto.decode("utf-8", errors="replace").strip()

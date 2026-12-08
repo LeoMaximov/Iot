@@ -5,7 +5,7 @@ _meta.json; o plot_coleta.py carimba "DADOS SIMULADOS" em toda figura feita a
 partir deles. Nada disto é dado de sensor e não deve entrar no relatório.
 
 O detector de passadas abaixo é uma cópia em Python do que roda em
-emissora/emissora.ino (processaAceleracao), para conferir a lógica e os
+firmware/bracadeira/bracadeira.ino (processaAceleracao), para conferir a lógica e os
 limiares em um sinal conhecido antes dos testes reais.
 
 Uso:
@@ -21,7 +21,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-# Mesmos valores de emissora.ino.
+# Mesmos valores de bracadeira.ino.
 LIMIAR_PASSO_G = 0.15
 REFRATARIO_PASSO_MS = 250
 INTERVALO_MAX_PASSO_MS = 2000

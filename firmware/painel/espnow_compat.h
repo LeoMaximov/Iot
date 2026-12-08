@@ -6,7 +6,7 @@
 #include <Arduino.h>
 #include <esp_now.h>
 
-// Implementada em receptora.ino. rssi = 0 quando o core não informa.
+// Implementada em painel.ino. rssi = 0 quando o core não informa.
 void trataPacoteRecebido(const uint8_t *dados, int len, int rssi);
 
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3

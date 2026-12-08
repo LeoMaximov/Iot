@@ -17,7 +17,7 @@ tratamento (preparar_dados_reais.py) ── alinha, limpa, mede qualidade, acha 
    │                                     └─> dados/reais/tabela_treino.csv
    ▼
 treino (guia/treinar_modelo.py --modo combinado | reais)
-   └─> guia/modelo_fc_<modo>.joblib  ── usado pelo guia com --modelo
+   └─> guia/modelo_fc_<modo>.joblib  ── o combinado é o padrão do guia e do app
 ```
 
 Tudo em `dados/reais/` fica fora do Git (`.gitignore`): são dados de saúde.
@@ -69,7 +69,7 @@ mais pessoas valem mais que mais sessões da mesma pessoa.
 **Antes de sair**
 - [ ] Braçadeira e painel gravados; teste de bancada com o dedo no sensor
 - [ ] Power bank carregado para a braçadeira; cabo de dados para o painel
-- [ ] Celular com hotspot em 2,4 GHz, WPA2; `receptora/secrets.h` com esse Wi-Fi
+- [ ] Celular com hotspot em 2,4 GHz, WPA2; `firmware/painel/secrets.h` com esse Wi-Fi
 - [ ] Notebook com o projeto e as dependências (`pip install -r tools/requirements.txt`)
 - [ ] Voluntário cadastrado, com a data de autorização
 
@@ -162,8 +162,9 @@ python guia/treinar_modelo.py --modo reais         # só coletas (com muitos vol
   estimar. Misturar as linhas das coletas no meio das 20 mil do dataset não
   funciona: elas quase não pesam.
 - **Limite de segurança:** a correção pode aumentar a FC prevista sem limite
-  (o guia fica mais lento), mas só pode reduzi-la até 10 BPM, porque uma FC
-  prevista menor faz o guia recomendar velocidades maiores.
+  (o guia fica mais lento), mas só pode reduzi-la até 20 BPM
+  (`CORRECAO_MIN`), porque uma FC prevista menor faz o guia recomendar
+  velocidades maiores.
 - **Reais:** treina do zero só com as coletas. Só faz sentido com muitos
   voluntários e velocidades variadas.
 - **Avaliação:** um voluntário fica fora do treino por vez e o erro é medido
@@ -174,16 +175,39 @@ python guia/treinar_modelo.py --modo reais         # só coletas (com muitos vol
 - **Margem inicial:** medida pelo viés fora da amostra (entre 0 e 20 BPM),
   em vez dos 20 BPM fixos do modelo público.
 - **Saída:** `guia/modelo_fc_<modo>.joblib`, figura e métricas em
-  `docs/figuras/v3_modelo_fc_<modo>*`. O modelo atual não é sobrescrito.
+  `docs/figuras/v3_modelo_fc_<modo>*`. O modelo público (`guia/modelo_fc.joblib`)
+  não é sobrescrito.
 
-Para usar o modelo novo numa sessão:
+### Modelo em produção
+
+O guia, o app e as ferramentas usam `guia/modelo_fc_combinado.joblib`
+(`ARQUIVO_MODELO` em `guia/nucleo.py`). Se o arquivo não existir, voltam ao
+modelo público com a margem de 20 BPM. Para uma sessão com outro modelo:
 
 ```powershell
-python tools/coletar_sessao.py --voluntario V02 --modelo guia/modelo_fc_combinado.joblib
+python tools/coletar_sessao.py --voluntario V02 --modelo guia/modelo_fc.joblib
 ```
 
-Só troque o padrão do guia depois que o modelo novo tiver erro menor que o
-atual em voluntários fora do treino.
+O modelo combinado atual (treinado em 05/12/2026 com as 11 etapas em regime de
+3 voluntários) é o modelo público com margem 0 e correção constante de -20 BPM.
+A correção pedida pelos dados era maior (viés de cerca de -40 BPM); ela parou
+no limite de segurança. Erro da FC prevista pelo guia nas etapas com cobertura
+de pelo menos 60%:
+
+| Previsão | 05/12 (n=9) | Todos os dias (n=35) |
+|---|---|---|
+| Antes: modelo público + margem de 20 | 41,7 BPM (viés -41,7) | 59,2 BPM (viés -59,2) |
+| Produção: combinado, correção de -20 | 11,9 BPM (viés -1,7) | 25,4 BPM (viés -19,2) |
+
+Atenção: as velocidades sobem bastante. Como o modelo prevê a mesma FC de 3 a
+5 km/h, a zona 1 só seria alcançada no trote. Por isso aquecimento e
+desaquecimento têm teto de 6 km/h (`VEL_MAX_AQUECIMENTO` em `guia/nucleo.py`),
+no plano e durante a sessão: com FC abaixo da zona nessas etapas, o guia mantém
+a velocidade em vez de aumentar. As outras etapas não têm teto além da
+velocidade máxima do voluntário. No teste de 5 min, a V06 passa de
+3 / 7,5 / 3 km/h para 6 / 10 / 6 km/h, e a V03 para 6 / 12 / 6 km/h. Na sessão,
+o guia reduz a velocidade quando a FC passa da zona, e o alerta de 95% da FC
+máxima continua ativo.
 
 ## 6. Limitações
 

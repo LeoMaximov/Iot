@@ -22,6 +22,7 @@ import pandas as pd
 from tb_comum import ThingsBoard, adiciona_argumentos
 
 BOOLEANOS = {"true": 1, "false": 0}
+LIMITE_CONSULTA = 50000   # máximo aceito pelo ThingsBoard Cloud por chave
 CHAVES_PADRAO ="bpm,spm,passos,rssi,perda_pct,latencia_ms,pacotes_rx,pacotes_perdidos"
 
 
@@ -53,11 +54,25 @@ def main():
     if not id_dispositivo:
         sys.exit(f'Dispositivo "{args.dispositivo}" não encontrado.')
 
-    resposta = tb.get(f"/api/plugins/telemetry/DEVICE/{id_dispositivo}/values/timeseries",
-                      keys=args.chaves, startTs=inicio, endTs=fim, limit=100000,
-                      agg="NONE", orderBy="ASC")
-    resposta.raise_for_status()
-    dados = resposta.json()
+    # O ThingsBoard Cloud recusa consultas com limit acima de 50000 pontos por chave.
+    # Se alguma chave vier cheia, busca o resto a partir do último instante recebido.
+    dados, desde = {}, inicio
+    while True:
+        resposta = tb.get(f"/api/plugins/telemetry/DEVICE/{id_dispositivo}/values/timeseries",
+                          keys=args.chaves, startTs=desde, endTs=fim, limit=LIMITE_CONSULTA,
+                          agg="NONE", orderBy="ASC")
+        if resposta.status_code != 200:
+            # Mostra o motivo que o ThingsBoard deu, em vez de um traceback genérico.
+            sys.exit(f"ThingsBoard recusou a consulta (HTTP {resposta.status_code}): "
+                     f"{resposta.text[:500]}")
+        parte = resposta.json()
+        for chave, pontos in parte.items():
+            dados.setdefault(chave, {}).update({p["ts"]: p for p in pontos})
+        cheias = [pontos[-1]["ts"] for pontos in parte.values() if len(pontos) >= LIMITE_CONSULTA]
+        if not cheias:
+            break
+        desde = min(cheias) + 1
+    dados = {chave: list(pontos.values()) for chave, pontos in dados.items()}
     if not dados:
         sys.exit("Nenhum dado no período. Confira o intervalo e se o painel estava publicando.")
 
@@ -66,7 +81,9 @@ def main():
         # O ThingsBoard devolve booleanos como texto ("true"/"false"); viram 1/0.
         valores = {p["ts"]: BOOLEANOS.get(str(p["value"]).lower(), p["value"]) for p in pontos}
         serie = pd.Series(valores, name=chave)
-        series.append(pd.to_numeric(serie, errors="coerce"))
+        numerica = pd.to_numeric(serie, errors="coerce")
+        # Chaves de texto (guia_nome, guia_situacao, guia_evento) ficam como texto.
+        series.append(numerica if numerica.notna().any() or serie.isna().all() else serie)
     tabela = pd.concat(series, axis=1).sort_index()
     tabela.index.name = "ts"
 

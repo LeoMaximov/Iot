@@ -87,7 +87,84 @@ def valida(voluntario):
         problemas.append("altura fora de 120 a 215 cm")
     if not 35 <= voluntario.get("fc_repouso", 0) <= 110:
         problemas.append("FC de repouso fora de 35 a 110 BPM")
+    if not 4 <= voluntario.get("vel_max", 12.0) <= 20:
+        problemas.append("velocidade máxima fora de 4 a 20 km/h")
     return problemas
+
+
+def _arquivo_ultimo(raiz):
+    return Path(raiz) / ".ultimo_codigo"
+
+
+def proximo_codigo(raiz=PASTA_REAIS):
+    """Primeiro código nunca usado: V01, V02... (V100 depois de V99).
+
+    Um código apagado não volta a ser emitido: como o acesso ao histórico é só pelo
+    código, quem conhecia o código antigo veria os treinos da pessoa nova.
+    """
+    numeros = [int(i[1:]) for i in carrega(raiz) if i[:1] == "V" and i[1:].isdigit()]
+    try:
+        numeros.append(int(_arquivo_ultimo(raiz).read_text(encoding="utf-8").strip()))
+    except (OSError, ValueError):
+        pass
+    return f"V{max(numeros, default=0) + 1:02d}"
+
+
+def _registra_emitido(codigo, raiz):
+    """Guarda o maior número já emitido (sobrevive à exclusão do cadastro)."""
+    if codigo[:1] == "V" and codigo[1:].isdigit():
+        arquivo = _arquivo_ultimo(raiz)
+        try:
+            atual = int(arquivo.read_text(encoding="utf-8").strip())
+        except (OSError, ValueError):
+            atual = 0
+        if int(codigo[1:]) > atual:
+            arquivo.write_text(str(int(codigo[1:])), encoding="utf-8")
+
+
+def _grava_todos(voluntarios, raiz):
+    """Reescreve o cadastro inteiro (troca atômica: nunca fica um CSV pela metade)."""
+    caminho = cria_cadastro(raiz)
+    temporario = caminho.with_suffix(".tmp")
+    with open(temporario, "w", newline="", encoding="utf-8") as f:
+        escritor = csv.DictWriter(f, fieldnames=COLUNAS, extrasaction="ignore")
+        escritor.writeheader()
+        escritor.writerows(voluntarios.values())
+    temporario.replace(caminho)
+
+
+def adiciona(novo, raiz=PASTA_REAIS):
+    """Acrescenta um registro já validado. Devolve o caminho do cadastro."""
+    if novo["id"] in carrega(raiz):
+        raise ValueError(f"{novo['id']} já está cadastrado")
+    caminho = cria_cadastro(raiz)
+    with open(caminho, "a", newline="", encoding="utf-8") as f:
+        csv.DictWriter(f, fieldnames=COLUNAS, extrasaction="ignore").writerow(novo)
+    _registra_emitido(novo["id"], raiz)
+    return caminho
+
+
+def atualiza(id_voluntario, campos, raiz=PASTA_REAIS):
+    """Muda campos de um registro e devolve (registro, problemas). Só grava se não houver problemas."""
+    voluntarios = carrega(raiz)
+    if id_voluntario not in voluntarios:
+        raise KeyError(id_voluntario)
+    registro = {**voluntarios[id_voluntario], **campos}
+    problemas = valida(registro)
+    if not problemas:
+        voluntarios[id_voluntario] = registro
+        _grava_todos(voluntarios, raiz)
+    return registro, problemas
+
+
+def remove(id_voluntario, raiz=PASTA_REAIS):
+    """Tira a linha do voluntário do cadastro. Devolve True se ela existia."""
+    voluntarios = carrega(raiz)
+    if voluntarios.pop(id_voluntario, None) is None:
+        return False
+    _registra_emitido(id_voluntario, raiz)   # o código apagado não volta a ser emitido
+    _grava_todos(voluntarios, raiz)
+    return True
 
 
 def obtem(id_voluntario, raiz=PASTA_REAIS):
@@ -141,11 +218,10 @@ def main():
     problemas = valida(novo)
     if problemas:
         sys.exit("Cadastro recusado: " + "; ".join(problemas))
-    if args.id in carrega(args.raiz):
+    try:
+        caminho = adiciona(novo, args.raiz)
+    except ValueError:
         sys.exit(f"{args.id} já está cadastrado. Edite o CSV para alterar.")
-    caminho = cria_cadastro(args.raiz)
-    with open(caminho, "a", newline="", encoding="utf-8") as f:
-        csv.DictWriter(f, fieldnames=COLUNAS).writerow(novo)
     print(f"{args.id} cadastrado em {caminho}")
 
 

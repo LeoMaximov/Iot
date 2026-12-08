@@ -22,8 +22,8 @@ Requisitos da V0 tratados aqui: RF03 (instruções de treino), RF04 (tempo de et
 
 ## 2 Resumo cumulativo das entregas anteriores
 
-- **V0:** descrição da aplicação e requisitos (arquivo `Entrega v0 ... .pdf`).
-- **V1 (`docs/relatorio_v1.md`):** braçadeira (ESP32, MAX30102, acelerômetro MMA8453Q) envia BPM, SPM e passos por ESP-NOW a 10 Hz ao painel (ESP32, TFT ST7789), que publica no ThingsBoard por MQTT a 1 Hz.
+- **V0:** descrição da aplicação e requisitos (arquivo `docs/entregas/Entrega v0 ... .pdf`).
+- **V1 (`docs/entregas/relatorio_v1.md`):** braçadeira (ESP32, MAX30102, acelerômetro MMA8453Q) envia BPM, SPM e passos por ESP-NOW a 10 Hz ao painel (ESP32, TFT ST7789), que publica no ThingsBoard por MQTT a 1 Hz.
 
 Resultados da V1 que condicionam a V2:
 
@@ -50,7 +50,7 @@ Braçadeira --ESP-NOW--> Painel --MQTT--> ThingsBoard <--REST--> Serviço guia/ 
 | `guia/nucleo.py` | Zonas de FC, tipos de treino, modelo FC-velocidade e condutor (regras de decisão) |
 | `guia/treinar_modelo.py` | Treino e avaliação do modelo com dataset público |
 | `guia/executar.py` | Modos `plano`, `simular`, `reproduzir` (coleta gravada) e `ao-vivo` (ThingsBoard) |
-| `receptora/receptora.ino` | Tela de treino e comandos RPC `definirEtapa` e `encerrarTreino`; telemetria `etapa` e `vel_alvo` |
+| `firmware/painel/painel.ino` | Tela de treino e comandos RPC `definirEtapa` e `encerrarTreino`; telemetria `etapa` e `vel_alvo` |
 | Braçadeira | Sem mudanças |
 
 O serviço lê a telemetria mais recente do ThingsBoard uma vez por segundo, passa a leitura ao condutor e, a cada troca de etapa, envia ao painel um RPC com nome, velocidade, duração e faixa de BPM. As decisões também são gravadas como telemetria (`guia_etapa`, `guia_vel`, `guia_situacao`, `guia_evento`), para ficarem no histórico da nuvem.
@@ -87,7 +87,7 @@ O modelo prevê a FC a partir de velocidade, idade, sexo, peso e altura. Foram c
 | Regressão linear | 12,6 BPM | 0,707 |
 | Gradient boosting com FC não decrescente na velocidade (escolhido) | 12,0 BPM | 0,728 |
 
-![FC por velocidade e erro do modelo](figuras/v2_modelo_fc.png)
+![FC por velocidade e erro do modelo](../figuras/v2_modelo_fc.png)
 
 **Leitura do resultado.** O modelo escolhido é só 0,4 BPM melhor que a referência. Idade, sexo, peso e altura explicam pouco: a maior parte do erro de cerca de 12 BPM é a diferença entre pessoas, que esses atributos não capturam. A conclusão prática é que um modelo populacional serve como ponto de partida, e a decisão durante a sessão precisa corrigi-lo para cada usuário.
 
@@ -150,9 +150,9 @@ Perfil usado: 22 anos, FC de repouso 62 BPM, 70 kg, 175 cm, teto de 12 km/h.
 | HIIT, resposta 1,4 | 29% | 10 manter, 2 reduzir | 2 |
 | Progressivo, resposta 1,4 | 16% | 1 manter, 3 reduzir | 1 |
 
-![HIIT simulado, resposta 1,0](figuras/v2_sim_hiit_resposta1.png)
+![HIIT simulado, resposta 1,0](../figuras/v2_sim_hiit_resposta1.png)
 
-![HIIT simulado, resposta 1,4](figuras/v2_sim_hiit_resposta1.4.png)
+![HIIT simulado, resposta 1,4](../figuras/v2_sim_hiit_resposta1.4.png)
 
 **Leitura.** Com resposta 1,0, o guia mantém o plano e ajusta as velocidades dos tiros pelo deslocamento do modelo (10,5, 9,5 e 10 km/h). O tempo na zona fica em 51% porque, em tiros de 60 s, a FC passa boa parte do tempo ainda subindo; esse número mede a zona estrita, não a qualidade do treino. Com resposta 1,4, o aquecimento já sai acima da zona, dois tiros disparam o alerta de segurança e, depois das reduções, os tiros seguintes ficam em 7,5 km/h sem novo alerta. O tempo na zona cai para 29% e 16% porque as etapas de alerta contam como fora da zona-alvo e as primeiras etapas estavam superestimadas: o sistema leva duas a três etapas para se ajustar a um usuário muito diferente do modelo.
 
@@ -185,7 +185,7 @@ A sessão revelou um defeito nas regras. No tiro de 22 s a cadência ficou em 13
 
 A coleta T3 da V1 (140 s de trote e corrida na esteira) foi reproduzida no condutor com um HIIT encurtado. Os dados não foram coletados seguindo o guia; o teste mostra como as regras reagem a leituras reais.
 
-![Coleta T3 no condutor](figuras/v2_t3_real_no_condutor.png)
+![Coleta T3 no condutor](../figuras/v2_t3_real_no_condutor.png)
 
 | Decisão | Ocorrências |
 |---|---|

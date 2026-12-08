@@ -18,6 +18,8 @@ Cada sessão grava <saida>/<nome>_sessao.csv (uma linha por segundo),
 
 import argparse
 import csv
+import json
+import os
 import sys
 import time
 from datetime import datetime
@@ -30,6 +32,56 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from nucleo import LIMITE_SEGURANCA, TREINOS, Condutor, ModeloFC, Perfil, atividade_por_spm, gerar_plano  # noqa: E402
 from nucleo import _hiit as nucleo_hiit  # noqa: E402
 from tb_comum import URL_PADRAO, USUARIO_PADRAO, SENHA_PADRAO, DISPOSITIVO_PADRAO  # noqa: E402
+
+PAINEL_OFFLINE_MS = 5000   # telemetria mais velha que isto = painel sem conexão
+
+
+class ParadaSolicitada(Exception):
+    """O arquivo de parada apareceu: encerra como um Ctrl+C (avisa o painel e salva)."""
+
+
+def grava_json_atomico(caminho, dados):
+    """Grava em .tmp e renomeia: quem lê nunca vê um arquivo pela metade."""
+    temporario = Path(f"{caminho}.tmp")
+    temporario.write_text(json.dumps(dados, ensure_ascii=False), encoding="utf-8")
+    try:
+        os.replace(temporario, caminho)
+    except PermissionError:
+        pass   # Windows: o leitor está com o arquivo aberto; o próximo segundo grava
+
+
+def estado_progresso(t, condutor, bpm, spm, ultimo_evento, alerta_local=False,
+                     painel_ultimo_s=None):
+    """Campos do estado ao vivo que o app mostra (docs/app_api.md)."""
+    e = condutor.etapa
+    return {
+        "t": int(t),
+        "etapa": {"i": condutor.indice + 1, "n": len(condutor.plano), "nome": e.nome,
+                  "vel": e.vel, "bpm_min": round(e.bpm_min), "bpm_max": round(e.bpm_max),
+                  "restante_s": max(0, int(e.duracao - (t - condutor.t_inicio_etapa))),
+                  "dur_s": int(e.duracao)},
+        "bpm": round(bpm, 1) if bpm else None,
+        "spm": round(spm, 1) if spm else None,
+        "situacao": condutor.situacao_zona(bpm),
+        "alerta_guia": e.nome == "ALERTA",
+        "alerta_local": bool(alerta_local),
+        "painel_online": painel_ultimo_s is not None and painel_ultimo_s * 1000 < PAINEL_OFFLINE_MS,
+        "painel_ultimo_s": None if painel_ultimo_s is None else round(max(painel_ultimo_s, 0.0), 1),
+        "ultimo_evento": ultimo_evento,
+        "terminado": False,
+        "atualizado_ms": int(time.time() * 1000),
+    }
+
+
+def marca_fim_progresso(caminho, falha=None):
+    """Marca o fim para o app, mantendo o último estado conhecido."""
+    try:
+        final = json.loads(Path(caminho).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        final = {}
+    final.update({"terminado": True, "erro": repr(falha) if falha else None,
+                  "atualizado_ms": int(time.time() * 1000)})
+    grava_json_atomico(caminho, final)
 
 
 # ---------------------------------------------------------------------------
@@ -202,12 +254,40 @@ def modo_plano(args, perfil, modelo):
 def modo_simular(args, perfil, modelo):
     condutor, registro = Condutor(perfil, args.treino, modelo, args.escala), Registro()
     usuario = UsuarioSimulado(perfil, args.semente, args.resposta)
-    conduz(condutor, registro, lambda t, c: usuario.leitura(c.etapa.vel))
+    parar = Path(args.parar_se_existir) if args.parar_se_existir else None
+    ultimo = {"evento": ""}
+    if args.progresso:
+        evento_original = registro.evento
+
+        def evento_com_eco(ev, eco=True):
+            evento_original(ev, eco)
+            ultimo["evento"] = f"{ev.tipo}: {ev.texto}"
+
+        registro.evento = evento_com_eco
+
+    def fonte(t, c):
+        if parar is not None and parar.exists():
+            raise ParadaSolicitada()
+        bpm, spm = usuario.leitura(c.etapa.vel)
+        if args.progresso:
+            # Ensaio pelo app: sem painel; ele aparece como conectado.
+            grava_json_atomico(args.progresso, estado_progresso(t, c, bpm, spm, ultimo["evento"],
+                                                                painel_ultimo_s=0.0))
+        return bpm, spm
+
+    # Com --progresso (ensaio pelo app) a simulação anda em tempo real, como ao vivo.
+    try:
+        conduz(condutor, registro, fonte, tempo_real=bool(args.progresso))
+    except ParadaSolicitada:
+        print("\nParada solicitada pelo app. Salvando o que foi registrado.")
     base = Path(args.saida) / f"SIMULADO_{args.treino}_resposta{args.resposta:g}"
-    registro.salva(base)
-    figura(registro, base, f"Sessão simulada — {args.treino}, resposta {args.resposta:g}",
-           carimbo="SIMULAÇÃO")
-    print(registro.resumo())
+    if registro.linhas:
+        registro.salva(base)
+        figura(registro, base, f"Sessão simulada — {args.treino}, resposta {args.resposta:g}",
+               carimbo="SIMULAÇÃO")
+        print(registro.resumo())
+    if args.progresso:
+        marca_fim_progresso(args.progresso)
 
 
 def modo_reproduzir(args, perfil, modelo):
@@ -243,8 +323,10 @@ def modo_ao_vivo(args, perfil, modelo):
                                       json={"method": metodo, "params": params}, timeout=10)
             if resposta.status_code != 200:
                 print(f"  (RPC {metodo}: HTTP {resposta.status_code}; o painel está conectado?)")
-        except Exception as erro:   # rede: a sessão continua, o painel só fica sem a etapa
+            return resposta.status_code == 200
+        except Exception as erro:   # rede: a sessão continua; a etapa é reenviada depois
             print(f"  (RPC {metodo} falhou: {erro})")
+            return False
 
     def telemetria(valores):
         try:
@@ -253,37 +335,86 @@ def modo_ao_vivo(args, perfil, modelo):
         except Exception:
             pass
 
+    # Etapa que o painel pode não ter recebido: RPC falhou, ou o painel estava fora
+    # da rede na troca. Ela é reenviada (com o tempo que resta) quando ele voltar.
+    envio = {"pendente": False, "painel_online": True, "ultima_tentativa": 0.0}
+
     def ao_abrir_etapa(ev, condutor):
         if ev.tipo == "fim":
             rpc("encerrarTreino", {})
             return
+        envia_etapa(condutor, condutor.etapa.duracao)
+
+    def envia_etapa(condutor, duracao):
         e = condutor.etapa
-        rpc("definirEtapa", {"nome": e.nome, "vel": e.vel, "dur": e.duracao,
+        envio["ultima_tentativa"] = time.monotonic()
+        envio["pendente"] = not rpc("definirEtapa", {"nome": e.nome, "vel": e.vel, "dur": int(duracao),
                              "zmin": round(e.bpm_min), "zmax": round(e.bpm_max),
                              "i": condutor.indice + 1, "n": len(condutor.plano),
                              "alerta": e.nome == "ALERTA",
                              # limite do alerta local no painel (A6): 95% da FC máx.
                              "limite_alerta": round(LIMITE_SEGURANCA * condutor.perfil.fc_max)})
 
-    def fonte(_t, condutor):
-        resposta = tb.get(f"/api/plugins/telemetry/DEVICE/{dispositivo}/values/timeseries",
-                          keys="bpm,spm,enlace")
-        dados = resposta.json() if resposta.status_code == 200 else {}
+    parar = Path(args.parar_se_existir) if args.parar_se_existir else None
+    ultimo = {"evento": ""}   # último evento do guia, para o estado ao vivo
+    chaves = "bpm,spm,enlace,alerta_local"
+
+    def fonte(t, condutor):
+        if parar is not None and parar.exists():
+            raise ParadaSolicitada()
+        # Uma falha de rede ou um token vencido não pode derrubar a sessão: o segundo
+        # fica sem leitura e o condutor segue (ele já trata falta de leitura).
+        dados = {}
+        try:
+            resposta = tb.get(f"/api/plugins/telemetry/DEVICE/{dispositivo}/values/timeseries",
+                              keys=chaves)
+            if resposta.status_code == 401:
+                print("  (token do ThingsBoard vencido; entrando de novo)")
+                tb.entrar()
+                resposta = tb.get(f"/api/plugins/telemetry/DEVICE/{dispositivo}/values/timeseries",
+                                  keys=chaves)
+            if resposta.status_code == 200:
+                dados = resposta.json()
+        except (Exception, SystemExit) as erro:
+            print(f"  (leitura do ThingsBoard falhou: {erro}; segundo sem leitura)")
         agora = time.time() * 1000
 
+        def ponto(chave):
+            return (dados.get(chave) or [{}])[0]
+
         def valor(chave):
-            ponto = (dados.get(chave) or [{}])[0]
-            recente = agora - ponto.get("ts", 0) < 5000
+            p = ponto(chave)
+            recente = agora - p.get("ts", 0) < PAINEL_OFFLINE_MS
             try:
-                return float(ponto["value"]) if recente else 0.0
+                return float(p["value"]) if recente else 0.0
             except (KeyError, TypeError, ValueError):
                 return 0.0
 
         bpm, spm = valor("bpm"), valor("spm")
         e = condutor.etapa
+
+        # Reenvia a etapa se o painel não a recebeu ou acabou de voltar à rede.
+        ts_painel = max(ponto(c).get("ts", 0) for c in ("enlace", "bpm"))
+        online = bool(ts_painel) and agora - ts_painel < PAINEL_OFFLINE_MS
+        voltou = online and not envio["painel_online"]
+        envio["painel_online"] = online
+        if voltou or (envio["pendente"] and time.monotonic() - envio["ultima_tentativa"] >= 5):
+            restante = e.duracao - (t - condutor.t_inicio_etapa)
+            if restante > 2:
+                print(f"  (reenviando a etapa {e.nome} ao painel: {restante:.0f} s restantes)")
+                envia_etapa(condutor, restante)
         telemetria({"guia_etapa": condutor.indice + 1, "guia_nome": e.nome, "guia_vel": e.vel,
                     "guia_bpm_min": round(e.bpm_min), "guia_bpm_max": round(e.bpm_max),
                     "guia_situacao": condutor.situacao_zona(bpm)})
+
+        if args.progresso:
+            # Idade da telemetria mais recente do painel (enlace é publicado todo segundo).
+            # O ThingsBoard devolve booleanos como texto ("true"/"false").
+            alerta_local = (str(ponto("alerta_local").get("value", "")).lower() in ("true", "1")
+                            and agora - ponto("alerta_local").get("ts", 0) < PAINEL_OFFLINE_MS)
+            grava_json_atomico(args.progresso, estado_progresso(
+                t, condutor, bpm, spm, ultimo["evento"], alerta_local,
+                (agora - ts_painel) / 1000 if ts_painel else None))
         return bpm, spm
 
     condutor, registro = Condutor(perfil, args.treino, modelo, args.escala), Registro(time.time)
@@ -293,18 +424,33 @@ def modo_ao_vivo(args, perfil, modelo):
         evento_original(ev, eco)
         if ev.tipo in ("decisao", "alerta", "aviso"):
             telemetria({"guia_evento": f"{ev.tipo}: {ev.texto}"})
+        ultimo["evento"] = f"{ev.tipo}: {ev.texto}"
 
     registro.evento = evento_com_telemetria
     base = Path(args.saida) / f"{datetime.now():%Y%m%d_%H%M%S}_guia_{args.treino}"
     print("Sessão ao vivo. Ctrl+C encerra e salva o que foi registrado.")
+    falha = None
     try:
         conduz(condutor, registro, fonte, ao_abrir_etapa, tempo_real=True)
-    except KeyboardInterrupt:
+    except (KeyboardInterrupt, ParadaSolicitada) as motivo:
+        if isinstance(motivo, ParadaSolicitada):
+            print("\nParada solicitada pelo app. Salvando o que foi registrado.")
+        rpc("encerrarTreino", {})
+    except Exception as erro:   # qualquer outra falha: salva o que foi registrado antes de sair
+        falha = erro
+        print(f"\nErro durante a sessão: {erro!r}. Salvando o que foi registrado.")
         rpc("encerrarTreino", {})
     if registro.linhas:
         registro.salva(base)
-        figura(registro, base, f"Sessão guiada ao vivo — {args.treino}")
+        try:
+            figura(registro, base, f"Sessão guiada ao vivo — {args.treino}")
+        except Exception as erro:
+            print(f"(figura não gerada: {erro})")
         print(registro.resumo())
+    if args.progresso:
+        marca_fim_progresso(args.progresso, falha)
+    if falha is not None:
+        sys.exit(1)
 
 
 def main():
@@ -325,7 +471,13 @@ def main():
     ap.add_argument("--saida", default="dados/guia")
     ap.add_argument("--calibracao", metavar="VEL:BPM",
                     help="FC estável medida no usuário em uma velocidade, ex.: 6:118")
-    ap.add_argument("--modelo", help="arquivo .joblib do modelo (padrão: guia/modelo_fc.joblib)")
+    ap.add_argument("--modelo", help="arquivo .joblib do modelo (padrão: "
+                                     "guia/modelo_fc_combinado.joblib, ou guia/modelo_fc.joblib "
+                                     "se ele não existir)")
+    ap.add_argument("--parar-se-existir", metavar="ARQUIVO",
+                    help="ao-vivo: encerra (avisando o painel e salvando) quando este arquivo aparecer")
+    ap.add_argument("--progresso", metavar="ARQUIVO",
+                    help="ao-vivo: grava o estado ao vivo neste JSON a cada segundo")
     ap.add_argument("--semente", type=int, default=1)
     ap.add_argument("--resposta", type=float, default=1.0,
                     help="simular: ganho da FC do usuário simulado (1.3 = menos condicionado)")

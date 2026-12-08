@@ -1,6 +1,6 @@
 """Cria (se ainda não existir) o dispositivo do painel no ThingsBoard e mostra o token.
 
-O token impresso vai em TB_TOKEN no arquivo receptora/secrets.h.
+O token impresso vai em TB_TOKEN no arquivo firmware/painel/secrets.h.
 
 Uso:
   python tools/tb_provisionar.py
@@ -31,7 +31,7 @@ def main():
     credenciais = resposta.json()
     print(f"ID:    {id_dispositivo}")
     print(f"Token: {credenciais['credentialsId']}")
-    print("\nCopie o token para TB_TOKEN em receptora/secrets.h.")
+    print("\nCopie o token para TB_TOKEN em firmware/painel/secrets.h.")
 
 
 if __name__ == "__main__":

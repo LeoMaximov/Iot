@@ -55,9 +55,10 @@ COLUNAS = ["vel", "idade", "sexo_m", "peso", "altura"]
 FONTE_PUBLICO = "PhysioNet treadmill-exercise-cardioresp 1.0.1"
 INCLINACAO_MAX = 5.0   # BPM por km/h: limite da correção linear (evita extrapolação)
 # Segurança: uma correção negativa faz o guia recomendar velocidades MAIORES. Ela é
-# limitada a -10 BPM em toda a faixa de 3 a 12 km/h; para cima não há limite
-# (guia mais lento é o lado seguro do erro).
-CORRECAO_MIN = -10.0
+# limitada a -20 BPM em toda a faixa de 3 a 12 km/h; para cima não há limite
+# (guia mais lento é o lado seguro do erro). Era -10; passou a -20 porque nas
+# coletas o modelo público prevê, em mediana, cerca de 40 BPM acima do medido.
+CORRECAO_MIN = -20.0
 FAIXA_VEL = (3.0, 12.0)
 
 CANDIDATOS = {

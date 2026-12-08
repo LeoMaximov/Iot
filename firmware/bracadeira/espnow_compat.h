@@ -6,7 +6,7 @@
 #include <Arduino.h>
 #include <esp_now.h>
 
-// Implementada em emissora.ino.
+// Implementada em bracadeira.ino.
 void trataResultadoEnvio(bool ok);
 
 #if defined(ESP_ARDUINO_VERSION) && ESP_ARDUINO_VERSION >= ESP_ARDUINO_VERSION_VAL(3, 3, 0)
