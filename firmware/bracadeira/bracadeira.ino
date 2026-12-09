@@ -1,9 +1,4 @@
-// GCP-Esteira — Unidade vestível (braçadeira) — Entrega V1
-//
-// Lê o MAX30102 (PPG -> BPM) e o acelerômetro MMA8452Q (passadas -> SPM),
-// envia os valores ao painel por ESP-NOW a 10 Hz e, com o USB conectado,
-// imprime o sinal bruto a 50 Hz em linhas "CSV,E,..." para o
-// tools/serial_logger.py.
+
 
 #include <Arduino.h>
 #include <WiFi.h>
@@ -16,8 +11,6 @@
 #include "espnow_compat.h"
 #include <esp_mac.h>
 
-// MAC do rádio Wi-Fi lido direto da eFuse. WiFi.macAddress() pode devolver zeros
-// antes do Wi-Fi iniciar por completo.
 String macDesta() {
   uint8_t mac[6];
   esp_read_mac(mac, ESP_MAC_WIFI_STA);
@@ -27,50 +20,39 @@ String macDesta() {
   return String(texto);
 }
 
-// -------------------------------------------------------------------
-// CONFIGURAÇÃO
-// -------------------------------------------------------------------
-// MAC da ESP32 do painel. A receptora imprime o próprio MAC na serial ao ligar:
-// confira e ajuste aqui se for diferente.
 uint8_t MAC_RECEPTORA[6] = {0xE0, 0x5A, 0x1B, 0x4A, 0xA6, 0x18};
 
 const uint8_t  PINO_SDA = 21;
 const uint8_t  PINO_SCL = 22;
 
-const uint32_t PERIODO_ACEL_MS  = 20;   // amostragem do acelerômetro: 50 Hz
-const uint32_t PERIODO_ENVIO_MS = 100;  // envio ESP-NOW: 10 Hz
-const bool     SAIDA_CSV        = true; // sinal bruto na serial (modo bancada)
+const uint32_t PERIODO_ACEL_MS  = 20;   
+const uint32_t PERIODO_ENVIO_MS = 100;  
+const bool     SAIDA_CSV        = true; 
 
-// Detecção de passada. Valores iniciais: calibrar com os dados do teste T2.
-const float    LIMIAR_PASSO_G        = 0.15f; // pico acima da gravidade, em g
-const uint32_t REFRATARIO_PASSO_MS   = 250;   // limita a 240 passadas/min
-const uint32_t INTERVALO_MAX_PASSO_MS = 2000; // acima disso não é passada seguida
-const uint32_t TIMEOUT_PASSO_MS      = 3000;  // sem passada -> SPM = 0
-// Se o teste T2 mostrar um pico por ciclo do braço (metade da cadência real),
-// troque para 2.
+const float    LIMIAR_PASSO_G        = 0.15f;
+const uint32_t REFRATARIO_PASSO_MS   = 250;   
+const uint32_t INTERVALO_MAX_PASSO_MS = 2000;
+const uint32_t TIMEOUT_PASSO_MS      = 3000;  
+
 const uint8_t  PASSOS_POR_PICO       = 1;
 
-// Frequência cardíaca.
-const int32_t  LIMIAR_CONTATO_IR    = 50000; // IR abaixo disso = sem contato com a pele
+const int32_t  LIMIAR_CONTATO_IR    = 50000; 
 const float    BPM_MIN              = 40.0f;
 const float    BPM_MAX              = 220.0f;
 const uint32_t TIMEOUT_BATIMENTO_MS = 3000;
 
-// Após este número de envios seguidos sem ACK, passa a testar os outros canais.
 const uint16_t FALHAS_PARA_BUSCA = 20;
 
-// -------------------------------------------------------------------
-// ESTADO
-// -------------------------------------------------------------------
+
 MAX30105 sensorPPG;
 bool ppgOk  = false;
 bool acelOk = false;
-uint8_t enderecoAcel = 0x1C; // detectado no setup (0x1C ou 0x1D)
+uint8_t enderecoAcel = 0x1C; 
 
-// Acelerômetro / passadas
+
 float ax = 0, ay = 0, az = 0;
-float gravidade = 1.0f;       // estimativa lenta da magnitude (componente DC)
-float filtrado = 0.0f;        // magnitude sem gravidade, suavizada
+float gravidade = 1.0f;       
+float filtrado = 0.0f;        
 bool  filtroIniciado = false;
 bool  detectorArmado = true;
 uint32_t ultimoPassoMs = 0;
@@ -98,11 +80,9 @@ uint32_t seq = 0;
 volatile uint32_t tEnvioUs = 0;
 volatile uint32_t ultimaLatenciaUs = LATENCIA_INVALIDA;
 volatile uint32_t falhasEnvio = 0;
-volatile uint16_t falhasSeguidas = FALHAS_PARA_BUSCA - 3; // busca o canal logo após o boot
+volatile uint16_t falhasSeguidas = FALHAS_PARA_BUSCA - 3;
 
-// -------------------------------------------------------------------
-// MMA8452Q — acesso direto aos registradores
-// -------------------------------------------------------------------
+
 void escreveRegAcel(uint8_t reg, uint8_t valor) {
   Wire.beginTransmission(enderecoAcel);
   Wire.write(reg);
@@ -124,11 +104,11 @@ bool iniciaAcelerometro() {
   for (uint8_t i = 0; i < 2; i++) {
     enderecoAcel = enderecos[i];
     uint8_t whoAmI = 0;
-    // WHO_AM_I (0x0D): 0x2A = MMA8452Q, 0x1A = MMA8451Q, 0x3A = MMA8453Q
+
     if (leRegsAcel(0x0D, 1, &whoAmI) && (whoAmI == 0x2A || whoAmI == 0x1A || whoAmI == 0x3A)) {
-      escreveRegAcel(0x2A, 0x00); // CTRL_REG1: standby para configurar
-      escreveRegAcel(0x0E, 0x02); // XYZ_DATA_CFG: escala +/- 8 g (corrida passa de 2 g)
-      escreveRegAcel(0x2A, 0x19); // CTRL_REG1: ODR 100 Hz + ACTIVE
+      escreveRegAcel(0x2A, 0x00); 
+      escreveRegAcel(0x0E, 0x02); 
+      escreveRegAcel(0x2A, 0x19); 
       Serial.printf("[OK] Acelerometro em 0x%02X (WHO_AM_I 0x%02X), +/-8 g, 100 Hz\n",
                     enderecoAcel, whoAmI);
       return true;
@@ -141,25 +121,20 @@ bool iniciaAcelerometro() {
 bool leAcelerometro() {
   uint8_t bruto[6];
   if (!leRegsAcel(0x01, 6, bruto)) return false;
-  // Os dados vêm alinhados à esquerda em 16 bits. Em +/-8 g isso equivale a
-  // 4096 contagens por g, qualquer que seja a resolução do chip (10/12/14 bits).
   ax = (int16_t)((bruto[0] << 8) | bruto[1]) / 4096.0f;
   ay = (int16_t)((bruto[2] << 8) | bruto[3]) / 4096.0f;
   az = (int16_t)((bruto[4] << 8) | bruto[5]) / 4096.0f;
   return true;
 }
 
-// -------------------------------------------------------------------
-// PASSADAS E SPM
-// -------------------------------------------------------------------
-// Retorna true se esta amostra fechou uma passada.
+
 bool processaAceleracao(float magnitude, uint32_t agora) {
   if (!filtroIniciado) {
     gravidade = magnitude;
     filtroIniciado = true;
   }
-  gravidade += 0.02f * (magnitude - gravidade);         // passa-baixa lento (~1 s)
-  filtrado  += 0.40f * ((magnitude - gravidade) - filtrado); // suaviza (~5 Hz)
+  gravidade += 0.02f * (magnitude - gravidade);       
+  filtrado  += 0.40f * ((magnitude - gravidade) - filtrado); 
 
   bool passo = false;
   if (detectorArmado && filtrado > LIMIAR_PASSO_G &&
@@ -178,7 +153,7 @@ bool processaAceleracao(float magnitude, uint32_t agora) {
     ultimoPassoMs = agora;
     passos += PASSOS_POR_PICO;
   } else if (!detectorArmado && filtrado < LIMIAR_PASSO_G * 0.5f) {
-    detectorArmado = true; // histerese: rearma só depois de o sinal cair
+    detectorArmado = true; 
   }
 
   if (ultimoPassoMs != 0 && (agora - ultimoPassoMs) > TIMEOUT_PASSO_MS) {
@@ -195,9 +170,6 @@ bool processaAceleracao(float magnitude, uint32_t agora) {
   return passo;
 }
 
-// -------------------------------------------------------------------
-// PPG E BPM
-// -------------------------------------------------------------------
 void zeraBpm() {
   bpm = 0.0f;
   nBatimentos = 0;
@@ -206,7 +178,7 @@ void zeraBpm() {
 
 void processaPPG(int32_t ir, uint32_t agora) {
   ultimoIR = ir;
-  bool batimento = checkForBeat(ir); // chamado sempre, para manter o filtro interno
+  bool batimento = checkForBeat(ir); 
 
   contato = ir > LIMIAR_CONTATO_IR;
   if (!contato) {
@@ -234,10 +206,7 @@ void processaPPG(int32_t ir, uint32_t agora) {
   }
 }
 
-// -------------------------------------------------------------------
-// ESP-NOW
-// -------------------------------------------------------------------
-// Chamada pelo callback de envio (espnow_compat.h), na tarefa do Wi-Fi.
+
 void trataResultadoEnvio(bool ok) {
   uint32_t decorrido = micros() - tEnvioUs;
   if (ok) {
@@ -258,8 +227,7 @@ void defineCanal(uint8_t canal) {
 }
 
 void enviaPacote(uint32_t agora) {
-  // A receptora fica no canal do roteador Wi-Fi, que não é conhecido aqui.
-  // Com o enlace caído, cada envio testa o canal seguinte até voltar o ACK.
+
   if (falhasSeguidas >= FALHAS_PARA_BUSCA) {
     defineCanal((canalAtual % 13) + 1);
   }
@@ -281,13 +249,10 @@ void enviaPacote(uint32_t agora) {
 
   tEnvioUs = micros();
   if (esp_now_send(MAC_RECEPTORA, (const uint8_t *)&pacote, sizeof(pacote)) != ESP_OK) {
-    trataResultadoEnvio(false); // nem chegou a ser enfileirado
+    trataResultadoEnvio(false); 
   }
 }
 
-// -------------------------------------------------------------------
-// SETUP
-// -------------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
   delay(200);
@@ -295,7 +260,6 @@ void setup() {
 
   Wire.begin(PINO_SDA, PINO_SCL);
 
-  // Varredura I2C: esperado 0x57 (MAX30102) e 0x1C ou 0x1D (MMA8452Q).
   Serial.print("Dispositivos I2C:");
   for (uint8_t endereco = 1; endereco < 127; endereco++) {
     Wire.beginTransmission(endereco);
@@ -304,7 +268,7 @@ void setup() {
   Serial.println();
 
   if (sensorPPG.begin(Wire, I2C_SPEED_FAST)) {
-    sensorPPG.setup(); // padrão da biblioteca: 400 amostras/s com média de 4 = 100 Hz
+    sensorPPG.setup(); 
     sensorPPG.setPulseAmplitudeRed(0x0A);
     sensorPPG.setPulseAmplitudeGreen(0x00);
     ppgOk = true;
@@ -317,7 +281,6 @@ void setup() {
   if (acelOk) {
     delay(50);
     if (leAcelerometro()) {
-      // Parado, a magnitude deve ficar perto de 1,00 g.
       Serial.printf("Magnitude em repouso: %.2f g\n", sqrtf(ax * ax + ay * ay + az * az));
     }
   }
@@ -333,7 +296,7 @@ void setup() {
     esp_now_register_send_cb(cbEnvioEspNow);
     memset(&peer, 0, sizeof(peer));
     memcpy(peer.peer_addr, MAC_RECEPTORA, 6);
-    peer.channel = 0; // 0 = usa o canal em que o rádio estiver
+    peer.channel = 0; 
     peer.ifidx   = WIFI_IF_STA;
     peer.encrypt = false;
     if (esp_now_add_peer(&peer) != ESP_OK) {
@@ -351,15 +314,11 @@ void setup() {
   }
 }
 
-// -------------------------------------------------------------------
-// LOOP
-// -------------------------------------------------------------------
 void loop() {
   static uint32_t proximaAmostraMs = 0;
   static uint32_t proximoEnvioMs = 0;
   uint32_t agora = millis();
 
-  // 1. PPG: consome todas as amostras novas da FIFO do sensor (100 Hz).
   if (ppgOk) {
     sensorPPG.check();
     while (sensorPPG.available()) {
@@ -368,7 +327,6 @@ void loop() {
     }
   }
 
-  // 2. Acelerômetro a 50 Hz.
   if ((int32_t)(agora - proximaAmostraMs) >= 0) {
     proximaAmostraMs += PERIODO_ACEL_MS;
     if ((int32_t)(agora - proximaAmostraMs) > 0) proximaAmostraMs = agora + PERIODO_ACEL_MS;
@@ -393,7 +351,6 @@ void loop() {
     }
   }
 
-  // 3. Envio ESP-NOW a 10 Hz.
   if (espNowOk && (int32_t)(agora - proximoEnvioMs) >= 0) {
     proximoEnvioMs = agora + PERIODO_ENVIO_MS;
     enviaPacote(agora);

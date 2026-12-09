@@ -90,8 +90,6 @@ def marca_fim_progresso(caminho, falha=None):
 class Registro:
     def __init__(self, relogio=None):
         self.linhas, self.eventos = [], []
-        # Ao vivo, relogio = time.time: cada linha ganha ts_ms (horário absoluto),
-        # que alinha a sessão com a serial e com o ThingsBoard no tratamento.
         self.relogio = relogio
 
     def _carimbo(self):
@@ -196,7 +194,7 @@ class UsuarioSimulado:
         import numpy as np
         self.rng = np.random.default_rng(semente)
         self.perfil = perfil
-        self.resposta = resposta   # > 1: FC sobe mais por km/h (menos condicionado)
+        self.resposta = resposta   
         self.fc = perfil.fc_repouso + 15
 
     def leitura(self, vel):
@@ -270,12 +268,10 @@ def modo_simular(args, perfil, modelo):
             raise ParadaSolicitada()
         bpm, spm = usuario.leitura(c.etapa.vel)
         if args.progresso:
-            # Ensaio pelo app: sem painel; ele aparece como conectado.
             grava_json_atomico(args.progresso, estado_progresso(t, c, bpm, spm, ultimo["evento"],
                                                                 painel_ultimo_s=0.0))
         return bpm, spm
 
-    # Com --progresso (ensaio pelo app) a simulação anda em tempo real, como ao vivo.
     try:
         conduz(condutor, registro, fonte, tempo_real=bool(args.progresso))
     except ParadaSolicitada:
@@ -293,7 +289,6 @@ def modo_simular(args, perfil, modelo):
 def modo_reproduzir(args, perfil, modelo):
     import pandas as pd
     r = pd.read_csv(f"{args.base}_R.csv")
-    # Uma leitura por segundo: mediana do BPM válido e do SPM em cada segundo.
     r["s"] = (r["t_pc"] - r["t_pc"].iloc[0]).astype(int)
     por_s = r.groupby("s").agg(bpm=("bpm", lambda x: x[x > 0].median() if (x > 0).any() else 0.0),
                                spm=("spm", "median"))
@@ -335,8 +330,6 @@ def modo_ao_vivo(args, perfil, modelo):
         except Exception:
             pass
 
-    # Etapa que o painel pode não ter recebido: RPC falhou, ou o painel estava fora
-    # da rede na troca. Ela é reenviada (com o tempo que resta) quando ele voltar.
     envio = {"pendente": False, "painel_online": True, "ultima_tentativa": 0.0}
 
     def ao_abrir_etapa(ev, condutor):
@@ -352,18 +345,15 @@ def modo_ao_vivo(args, perfil, modelo):
                              "zmin": round(e.bpm_min), "zmax": round(e.bpm_max),
                              "i": condutor.indice + 1, "n": len(condutor.plano),
                              "alerta": e.nome == "ALERTA",
-                             # limite do alerta local no painel (A6): 95% da FC máx.
                              "limite_alerta": round(LIMITE_SEGURANCA * condutor.perfil.fc_max)})
 
     parar = Path(args.parar_se_existir) if args.parar_se_existir else None
-    ultimo = {"evento": ""}   # último evento do guia, para o estado ao vivo
+    ultimo = {"evento": ""}   
     chaves = "bpm,spm,enlace,alerta_local"
 
     def fonte(t, condutor):
         if parar is not None and parar.exists():
             raise ParadaSolicitada()
-        # Uma falha de rede ou um token vencido não pode derrubar a sessão: o segundo
-        # fica sem leitura e o condutor segue (ele já trata falta de leitura).
         dados = {}
         try:
             resposta = tb.get(f"/api/plugins/telemetry/DEVICE/{dispositivo}/values/timeseries",
@@ -393,7 +383,6 @@ def modo_ao_vivo(args, perfil, modelo):
         bpm, spm = valor("bpm"), valor("spm")
         e = condutor.etapa
 
-        # Reenvia a etapa se o painel não a recebeu ou acabou de voltar à rede.
         ts_painel = max(ponto(c).get("ts", 0) for c in ("enlace", "bpm"))
         online = bool(ts_painel) and agora - ts_painel < PAINEL_OFFLINE_MS
         voltou = online and not envio["painel_online"]
@@ -408,8 +397,6 @@ def modo_ao_vivo(args, perfil, modelo):
                     "guia_situacao": condutor.situacao_zona(bpm)})
 
         if args.progresso:
-            # Idade da telemetria mais recente do painel (enlace é publicado todo segundo).
-            # O ThingsBoard devolve booleanos como texto ("true"/"false").
             alerta_local = (str(ponto("alerta_local").get("value", "")).lower() in ("true", "1")
                             and agora - ponto("alerta_local").get("ts", 0) < PAINEL_OFFLINE_MS)
             grava_json_atomico(args.progresso, estado_progresso(
@@ -436,7 +423,7 @@ def modo_ao_vivo(args, perfil, modelo):
         if isinstance(motivo, ParadaSolicitada):
             print("\nParada solicitada pelo app. Salvando o que foi registrado.")
         rpc("encerrarTreino", {})
-    except Exception as erro:   # qualquer outra falha: salva o que foi registrado antes de sair
+    except Exception as erro:  
         falha = erro
         print(f"\nErro durante a sessão: {erro!r}. Salvando o que foi registrado.")
         rpc("encerrarTreino", {})

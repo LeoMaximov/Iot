@@ -52,7 +52,7 @@ TFT_eSPI tft = TFT_eSPI();
 WiFiClient espClient;
 PubSubClient client(espClient);
 
-// Pacotes passam do callback do ESP-NOW (tarefa do Wi-Fi) para o loop por esta fila.
+
 struct Recebido {
   pacote_t pacote;
   uint32_t tRxMs;
@@ -68,32 +68,25 @@ int      ultimoRssi = 0;
 uint32_t pacotesRx = 0;
 uint32_t pacotesPerdidos = 0;
 
-// Treino
-bool treinoConcluido = false;   // mostrando "PARABENS!" por 5 s
-bool treinoFinalizado = false;  // layout pós-treino (fundo verde)
-uint32_t tempoInicioConcluido = 0;
-uint32_t passosBase = 0;        // passos da braçadeira quando o treino (re)começou
-uint32_t passosFinais = 0;      // congelado ao concluir
 
-// Etapa do guia de cardio (V2), recebida pelo RPC definirEtapa.
+bool treinoConcluido = false;   
+bool treinoFinalizado = false;  
+uint32_t tempoInicioConcluido = 0;
+uint32_t passosBase = 0;       
+uint32_t passosFinais = 0;      
+
+
 bool     etapaAtiva = false;
 char     etapaNome[12] = "";
-float    etapaVel = 0.0f;       // km/h recomendada
-uint32_t etapaFimMs = 0;        // millis() em que a etapa termina
-uint16_t etapaZmin = 0, etapaZmax = 0; // faixa de BPM da zona-alvo
+float    etapaVel = 0.0f;     
+uint32_t etapaFimMs = 0;     
+uint16_t etapaZmin = 0, etapaZmax = 0; 
 uint8_t  etapaIndice = 0, etapaTotal = 0;
-bool     etapaAlerta = false;   // etapa de segurança: barra de título vermelha
+bool     etapaAlerta = false;   
 
-// -------------------------------------------------------------------
-// ALERTA LOCAL DE SEGURANÇA (A6)
-// -------------------------------------------------------------------
-// Exceção deliberada ao "sem processamento local": a comparação com o limite
-// de segurança roda no painel, para o alerta funcionar mesmo sem internet.
-// Não decide o treino: só sinaliza. O limite (95% da FC máx.) vem do guia no
-// RPC definirEtapa ("limite_alerta"); 0 desliga o alerta.
 const uint8_t  TAM_AMOSTRAS_BPM    = 64;
 const uint8_t  MIN_AMOSTRAS_ALERTA = 5;
-const uint32_t JANELA_ALERTA_MS    = 10000;  // mediana dos últimos 10 s, como no guia
+const uint32_t JANELA_ALERTA_MS    = 10000;  
 struct AmostraBpm { uint32_t tMs; float bpm; };
 AmostraBpm amostrasBpm[TAM_AMOSTRAS_BPM];
 uint8_t  posAmostra = 0;
@@ -103,7 +96,6 @@ uint16_t limiteAlertaBpm = 0;
 bool     alertaLocal = false;
 float    medianaAlertaLocal = 0.0f;
 
-// Guarda uma leitura de BPM. O BPM muda devagar, então só registra quando o valor muda.
 void registraAmostraBpm(uint32_t tMs, float bpm) {
   if (bpm == ultimoBpmRegistrado) return;
   ultimoBpmRegistrado = bpm;
@@ -112,7 +104,6 @@ void registraAmostraBpm(uint32_t tMs, float bpm) {
   if (nAmostras < TAM_AMOSTRAS_BPM) nAmostras++;
 }
 
-// Calcula a mediana das amostras da janela e liga/desliga o alerta.
 void atualizaAlertaLocal(uint32_t agora) {
   float valores[TAM_AMOSTRAS_BPM];
   uint8_t n = 0;
@@ -122,7 +113,6 @@ void atualizaAlertaLocal(uint32_t agora) {
 
   bool novo = false;
   if (limiteAlertaBpm > 0 && n >= MIN_AMOSTRAS_ALERTA) {
-    // Ordenação por inserção: n é pequeno (no máximo 64).
     for (uint8_t i = 1; i < n; i++) {
       float v = valores[i];
       int j = (int)i - 1;
@@ -147,10 +137,7 @@ uint32_t tEstadoRede = 0;
 uint32_t publicacoesOk = 0;
 uint32_t publicacoesFalha = 0;
 
-// -------------------------------------------------------------------
-// ESP-NOW
-// -------------------------------------------------------------------
-// Chamada pelo callback de recepção (espnow_compat.h), na tarefa do Wi-Fi.
+
 void trataPacoteRecebido(const uint8_t *dados, int len, int rssi) {
   if (len != (int)sizeof(pacote_t) || filaPacotes == NULL) return;
   Recebido r;
@@ -179,7 +166,6 @@ void processaFila() {
       if (r.pacote.seq > ultimo.seq + 1) {
         pacotesPerdidos += r.pacote.seq - ultimo.seq - 1;
       } else if (r.pacote.seq <= ultimo.seq) {
-        // seq voltou: a braçadeira reiniciou. Recomeça as contagens.
         pacotesRx = 0;
         pacotesPerdidos = 0;
         passosBase = 0;
@@ -204,9 +190,6 @@ void processaFila() {
   }
 }
 
-// -------------------------------------------------------------------
-// DISPLAY
-// -------------------------------------------------------------------
 void exibirTelaConcluido() {
   tft.fillScreen(TFT_BLACK);
   tft.fillRect(0, 0, 240, 40, TFT_GREEN);
@@ -259,11 +242,9 @@ void atualizarValoresDisplay(uint32_t agora) {
   bool enlace = enlaceAtivo(agora);
   tft.setTextDatum(MC_DATUM);
 
-  // Indicadores na barra de título: braçadeira (esquerda) e MQTT (direita).
   tft.fillCircle(10, 16, 5, enlace ? TFT_GREEN : TFT_RED);
   tft.fillCircle(230, 16, 5, client.connected() ? TFT_GREEN : TFT_RED);
 
-  // Rótulo do BPM; pisca em vermelho enquanto o alerta local estiver ativo.
   uint16_t corTextoRotulo = treinoFinalizado ? TFT_BLACK : TFT_WHITE;
   tft.fillRect(10, 40, 220, 18, corFundo);
   tft.setTextDatum(TC_DATUM);
@@ -297,7 +278,6 @@ void atualizarValoresDisplay(uint32_t agora) {
 
   char texto[32];
   if (etapaAtiva) {
-    // Faixa-alvo e moldura colorida: verde na zona, amarelo abaixo, vermelho acima.
     bool temBpm = enlace && ultimo.contato && ultimo.bpm >= 1.0f;
     uint16_t corZona = TFT_DARKGREY;
     if (temBpm) {
@@ -309,7 +289,6 @@ void atualizarValoresDisplay(uint32_t agora) {
     tft.setTextColor(TFT_WHITE, corFundo);
     tft.drawString(texto, 120, 113, 2);
 
-    // Velocidade recomendada e tempo restante da etapa.
     uint32_t restante = (agora < etapaFimMs) ? (etapaFimMs - agora + 999) / 1000 : 0;
     tft.fillRect(10, 162, 220, 65, corFundo);
     snprintf(texto, sizeof(texto), "%.1fkm/h %lu:%02lu", etapaVel,
@@ -327,7 +306,6 @@ void atualizarValoresDisplay(uint32_t agora) {
     return;
   }
 
-  // Cadência e passos
   tft.fillRect(10, 162, 220, 65, corFundo);
   tft.setTextColor(treinoFinalizado ? TFT_BLUE : TFT_GREEN, corFundo);
   if (enlace) {
@@ -340,14 +318,10 @@ void atualizarValoresDisplay(uint32_t agora) {
   tft.drawString(texto, 120, 213, 2);
 }
 
-// -------------------------------------------------------------------
-// MQTT / THINGSBOARD
-// -------------------------------------------------------------------
 void mqttCallback(char *topic, byte *payload, unsigned int length) {
   size_t tamanhoPrefixo = strlen(PREFIXO_RPC_PEDIDO);
   if (strncmp(topic, PREFIXO_RPC_PEDIDO, tamanhoPrefixo) != 0) return;
 
-  // O buffer do PubSubClient é reutilizado no publish: copia o que precisa antes.
   char topicoResposta[64];
   snprintf(topicoResposta, sizeof(topicoResposta), "%s%s", PREFIXO_RPC_RESPOSTA,
            topic + tamanhoPrefixo);
@@ -407,8 +381,6 @@ void reconectaMQTT(uint32_t agora) {
   static uint32_t ultimaTentativa = 0;
   if (ultimaTentativa != 0 && (agora - ultimaTentativa) < INTERVALO_MQTT_MS) return;
   ultimaTentativa = agora;
-
-  // ClientID derivado do MAC: fixo para esta placa e diferente entre placas.
   String clientId = "gcp-painel-" + macDesta();
   clientId.replace(":", "");
   Serial.printf("[MQTT] Conectando a %s:%d ... ", TB_SERVER, TB_PORT);
@@ -435,7 +407,6 @@ void publicaTelemetria(uint32_t agora) {
 
   doc["enlace"] = enlace;
   if (enlace) {
-    // Sem enlace não publica valores de sensor, para não repetir leitura velha.
     doc["bpm"]     = arredonda1(ultimo.bpm);
     doc["spm"]     = arredonda1(ultimo.spm);
     doc["ir"]      = ultimo.irValue;
@@ -466,12 +437,7 @@ void publicaTelemetria(uint32_t agora) {
                 (int)WiFi.RSSI(), (unsigned long)publicacoesOk, (unsigned long)publicacoesFalha);
 }
 
-// -------------------------------------------------------------------
-// WI-FI SEM BLOQUEIO
-// -------------------------------------------------------------------
-// Enquanto procura a rede, o rádio varre os canais e o ESP-NOW perde pacotes.
-// Por isso cada tentativa é limitada e, se falhar, há uma pausa longa em que
-// o painel funciona só com a braçadeira.
+
 void iniciaTentativaWiFi(uint32_t agora) {
   WiFi.disconnect();
   WiFi.begin(WIFI_SSID, WIFI_PASS);
@@ -507,9 +473,6 @@ void gerenciaWiFi(uint32_t agora) {
   }
 }
 
-// -------------------------------------------------------------------
-// SETUP
-// -------------------------------------------------------------------
 void setup() {
   Serial.begin(115200);
   delay(200);
@@ -526,8 +489,8 @@ void setup() {
   filaPacotes = xQueueCreate(32, sizeof(Recebido));
 
   WiFi.mode(WIFI_STA);
-  WiFi.setAutoReconnect(false); // a reconexão é feita por gerenciaWiFi()
-  WiFi.setSleep(false);         // com economia de energia o ESP-NOW perde pacotes
+  WiFi.setAutoReconnect(false); 
+  WiFi.setSleep(false);         
   Serial.print("MAC desta placa (receptora): ");
   Serial.println(macDesta());
   Serial.println("  -> confira com MAC_RECEPTORA em bracadeira.ino");
@@ -550,9 +513,6 @@ void setup() {
   iniciaTentativaWiFi(millis());
 }
 
-// -------------------------------------------------------------------
-// LOOP
-// -------------------------------------------------------------------
 void loop() {
   static uint32_t ultimoDisplay = 0;
   static uint32_t ultimoMqtt = 0;
@@ -569,7 +529,7 @@ void loop() {
     }
   }
 
-  // 5 s depois de concluir, troca para o layout pós-treino.
+
   if (treinoConcluido && (agora - tempoInicioConcluido) >= DURACAO_TELA_CONCLUIDO) {
     treinoConcluido = false;
     treinoFinalizado = true;

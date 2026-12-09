@@ -17,24 +17,18 @@ from pathlib import Path
 from statistics import median
 
 # Produção: modelo público + correção pelas coletas (treinar_modelo.py --modo
-# combinado). Se o arquivo faltar, o guia usa o modelo só do dataset público.
+# combinado). 
 ARQUIVO_MODELO = Path(__file__).with_name("modelo_fc_combinado.joblib")
 ARQUIVO_MODELO_PUBLICO = Path(__file__).with_name("modelo_fc.joblib")
 
-VEL_MIN = 3.0          # km/h, caminhada lenta
+VEL_MIN = 3.0          # km/h
 PASSO_VEL = 0.5        # resolução de velocidade das esteiras comuns
 AJUSTE_MAX = 2.0       # correção acumulada máxima por zona, em km/h
 MARGEM_BPM = 5.0       # tolerância fora da zona antes de ajustar
 COBERTURA_MIN = 0.5    # fração mínima de leituras válidas para decidir
-LIMITE_SEGURANCA = 0.95  # fração da FC máxima que dispara o alerta (RF07)
+LIMITE_SEGURANCA = 0.95  # fração da FC máxima que dispara o alerta 
 DURACAO_MIN_AUMENTO = 60  # s; etapas mais curtas não justificam aumentar a velocidade
-# BPM somados à previsão do modelo antes de qualquer medida do usuário. Vale só
-# para o modelo público (reserva, sem campo "margem_inicial" no arquivo). O modelo
-# de produção (combinado) traz a própria margem, medida nas coletas.
 MARGEM_INICIAL = 20.0
-# Teto de velocidade do aquecimento e do desaquecimento: caminhada rápida. Com o
-# modelo de produção, a zona 1 só seria alcançada no trote (o modelo prevê a mesma
-# FC de 3 a 5 km/h), e o guia começaria o treino correndo.
 VEL_MAX_AQUECIMENTO = 6.0    # km/h
 ETAPAS_CAMINHADA = {"AQUECER", "DESAQUECER"}
 
@@ -53,7 +47,7 @@ class Perfil:
 
     @property
     def fc_max(self):
-        return 208.0 - 0.7 * self.idade   # Tanaka et al. (2001)
+        return 208.0 - 0.7 * self.idade  
 
     def zona(self, k):
         """Faixa de BPM (mín., máx.) da zona k = 1..5, pela reserva de FC (Karvonen)."""
