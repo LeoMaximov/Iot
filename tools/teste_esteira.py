@@ -1,25 +1,3 @@
-"""Teste real na esteira: confere tudo, mostra o plano, pede a confirmação de
-segurança e roda a coleta completa (tools/coletar_sessao.py).
-
-Verificações antes de começar (o teste só segue se todas passarem):
-  1. TB_URL, TB_USUARIO e TB_SENHA definidas neste terminal;
-  2. voluntário cadastrado, com data de consentimento;
-  3. o ThingsBoard está recebendo telemetria recente do painel;
-  4. o painel está recebendo a braçadeira, com contato na pele e BPM válido
-     (pela telemetria do ThingsBoard; com --porta, pela serial do painel, que
-     também confere se a placa na porta é o PAINEL e não a braçadeira).
-
-Protocolo padrão: "validacao" (17 min): aquecer 3 min (zona 1), leve 4 min
-(zona 2), moderado 4 min (zona 3), leve 3 min (zona 2), desaquecer 3 min.
-Não passa da zona 3. Use --treino progressivo (21 min, com zona 4) só depois
-de um teste de validação sem problemas.
-
-Uso:
-  python tools/teste_esteira.py --voluntario V01 --fc-repouso 64
-  python tools/teste_esteira.py --voluntario V01 --treino progressivo
-  python tools/teste_esteira.py --voluntario V01 --porta COM8   # painel no USB: cópia em 10 Hz
-  python tools/teste_esteira.py --voluntario V01 --so-checar      # só as verificações
-"""
 
 import argparse
 import os
@@ -81,10 +59,6 @@ def checa_cadastro(id_voluntario, raiz):
 
 
 def checa_porta(porta, segundos=10.0):
-    """Lê a serial sem acionar o reset e diz qual placa é e se a braçadeira chega.
-
-    Devolve (itens, último BPM ou None).
-    """
     try:
         import serial
         from serial.tools import list_ports
@@ -167,10 +141,6 @@ def _valor(v):
 
 
 def checa_bracadeira_tb(tb, id_disp, janela_s=12.0):
-    """Braçadeira e contato pela telemetria recente do painel (publicada a cada ~1 s).
-
-    O mesmo julgamento da leitura serial, sem precisar do painel no USB.
-    """
     chaves = "enlace,contato,bpm,rssi,pacotes_rx"
     serie = {}
     for tentativa in range(3):
@@ -196,9 +166,6 @@ def checa_bracadeira_tb(tb, id_disp, janela_s=12.0):
     rssi = [v for _, v in serie["rssi"]]
     rssi_txt = f", RSSI {sorted(rssi)[len(rssi) // 2]:.0f} dBm" if rssi else ""
     if len(pacotes) >= 2 and pacotes[-1][0] > pacotes[0][0] and pacotes[-1][1] >= pacotes[0][1]:
-        # O painel publica 1 vez por segundo, mas sem carimbo de tempo próprio: depois de um
-        # soluço de rede várias mensagens chegam juntas e encurtam o intervalo medido no
-        # ThingsBoard. Contar 1 s por publicação evita inflar a taxa nesse caso.
         segundos = max((pacotes[-1][0] - pacotes[0][0]) / 1000, len(pacotes) - 1)
         taxa = (pacotes[-1][1] - pacotes[0][1]) / segundos
         itens.append(item("bracadeira", OK if taxa >= 7 else AVISO,
@@ -223,8 +190,6 @@ def checa_bracadeira_tb(tb, id_disp, janela_s=12.0):
 
 
 def checa_thingsboard(dispositivo, tentativas=6, bracadeira=False):
-    """Telemetria recente do painel no ThingsBoard; com bracadeira=True, confere também a
-    braçadeira e o contato por ela (checagem sem o painel no USB)."""
     from tb_comum import ThingsBoard
     try:
         tb = ThingsBoard(os.environ["TB_URL"], os.environ["TB_USUARIO"], os.environ["TB_SENHA"])
@@ -233,7 +198,6 @@ def checa_thingsboard(dispositivo, tentativas=6, bracadeira=False):
         return [item("thingsboard", FALHA, f"ThingsBoard: {erro}")]
     if not id_disp:
         return [item("thingsboard", FALHA, f'dispositivo "{dispositivo}" não encontrado no ThingsBoard')]
-    # O painel pode ter acabado de reiniciar: espera a telemetria voltar (5 s por tentativa).
     idade = None
     for i in range(tentativas):
         try:
@@ -254,7 +218,7 @@ def checa_thingsboard(dispositivo, tentativas=6, bracadeira=False):
         return [item("thingsboard", FALHA, f"última telemetria do painel tem {idade:.0f} s. O painel "
                                            "está no Wi-Fi (rede de 2,4 GHz) e com o ponto do "
                                            "MQTT verde?")]
-    # Relógio do notebook um pouco atrás do ThingsBoard deixa a idade negativa ("há -0 s").
+    
     itens = [item("thingsboard", OK, f"ThingsBoard recebendo o painel (última mensagem há {max(idade, 0):.0f} s)")]
     if bracadeira:
         itens += checa_bracadeira_tb(tb, id_disp)
@@ -262,10 +226,6 @@ def checa_thingsboard(dispositivo, tentativas=6, bracadeira=False):
 
 
 def checagem(id_voluntario, porta, raiz, dispositivo="GCP-Esteira Painel", tentativas_tb=6):
-    """As verificações em ordem. Devolve (itens, registro do voluntário ou None).
-
-    Sem porta (o caso do app), a braçadeira e o contato são conferidos pelo ThingsBoard.
-    """
     itens = checa_credenciais()
     itens_cadastro, v = checa_cadastro(id_voluntario, raiz)
     itens += itens_cadastro
@@ -361,8 +321,6 @@ def main():
     if args.modelo:
         comando += ["--modelo", args.modelo]
     print("\nIniciando a coleta. Suba na esteira quando o guia mostrar a primeira etapa.\n")
-    # O Ctrl+C chega também ao coletar_sessao, que encerra o guia e segue para a
-    # exportação; daqui só esperamos ele terminar.
     from coletar_sessao import roda_ate_terminar
     sys.exit(roda_ate_terminar(comando))
 

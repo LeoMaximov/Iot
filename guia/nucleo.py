@@ -117,10 +117,6 @@ class ModeloFC:
         if Path(caminho).exists():
             import joblib
             self.pacote = joblib.load(caminho)
-        # Correção pessoal, em BPM. Parte da margem inicial (ver MARGEM_INICIAL) e é
-        # ajustada pelas medidas do usuário durante o treino. Um modelo treinado com
-        # dados reais em regime traz a própria margem, medida fora da amostra
-        # (treinar_modelo.py --modo combinado/reais).
         self.deslocamento = (self.pacote.get("margem_inicial", MARGEM_INICIAL)
                              if self.pacote is not None else 0.0)
 
@@ -158,9 +154,6 @@ class ModeloFC:
     def personalizar(self, perfil, vel, bpm_medido):
         """Aproxima o modelo do usuário: metade do erro observado vira deslocamento."""
         erro = bpm_medido - self.prever(perfil, vel)
-        # Assimétrico: FC acima do previsto corrige depressa (reduz a velocidade);
-        # FC abaixo do previsto corrige no máximo 5 BPM por etapa, porque uma
-        # leitura baixa pode ser erro do sensor ou FC que ainda não subiu.
         passo = max(-5.0, 0.5 * erro)
         self.deslocamento = max(-30.0, min(30.0, self.deslocamento + passo))
 
@@ -224,7 +217,7 @@ ORDEM_ATIVIDADE = ["parado", "caminhada", "trote", "corrida"]
 @dataclass
 class Evento:
     t: float
-    tipo: str      # etapa | decisao | alerta | aviso | fim
+    tipo: str      
     texto: str
     dados: dict = field(default_factory=dict)
 
@@ -238,8 +231,8 @@ class Condutor:
         self.ajuste = {z: 0.0 for z in range(1, 6)}   # km/h somados por zona
         self.indice = -1
         self.t_inicio_etapa = 0.0
-        self.leituras = []        # (t, bpm) da etapa atual; bpm 0 = sem leitura
-        self.cadencias = []       # (t, spm) da etapa atual
+        self.leituras = []        
+        self.cadencias = []       
         self.t_aviso_ritmo = None
         self.terminado = False
 
@@ -269,11 +262,9 @@ class Condutor:
         self.leituras.append((t, bpm))
         self.cadencias.append((t, spm))
 
-        # Segurança: mediana dos últimos 10 s acima do limite interrompe a etapa.
         recentes = [b for (ti, b) in self.leituras if t - ti <= 10 and b > 0]
         limite = LIMITE_SEGURANCA * self.perfil.fc_max
         if len(recentes) >= 5 and median(recentes) > limite and self.etapa.nome != "ALERTA":
-            # A etapa interrompida era forte demais: esta zona e as acima ficam 1 km/h mais lentas.
             self.modelo.personalizar(self.perfil, self.etapa.vel, median(recentes))
             for z in range(self.etapa.zona, 6):
                 self.ajuste[z] = max(-2 * AJUSTE_MAX, self.ajuste[z] - 2 * PASSO_VEL)
@@ -342,7 +333,7 @@ class Condutor:
                            {"decisao": "manter_sem_dados"})]
         bpm = median(validas)
         # Plausibilidade: trote ou corrida com FC abaixo da zona 1 indica leitura
-        # errada do sensor (visto no T3 da V1). Aumentar a velocidade com base
+        # errada do sensor. Aumentar a velocidade com base
         # nela seria perigoso, então a leitura é descartada.
         cadencia = median([s for (ti, s) in self.cadencias if ti >= metade] or [0.0])
         if (atividade_por_spm(cadencia) in ("trote", "corrida")
