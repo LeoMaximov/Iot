@@ -1,18 +1,3 @@
-"""Gera uma coleta SINTÉTICA para testar plot_coleta.py sem o hardware.
-
-Os arquivos vão para dados/simulados/ (fora do Git) com "simulado": true no
-_meta.json; o plot_coleta.py carimba "DADOS SIMULADOS" em toda figura feita a
-partir deles. Nada disto é dado de sensor e não deve entrar no relatório.
-
-O detector de passadas abaixo é uma cópia em Python do que roda em
-firmware/bracadeira/bracadeira.ino (processaAceleracao), para conferir a lógica e os
-limiares em um sinal conhecido antes dos testes reais.
-
-Uso:
-  python tools/simula_coleta.py --spm 140 --bpm 95 --duracao 60
-  python tools/plot_coleta.py dados/simulados --saida dados/simulados/figuras
-"""
-
 import argparse
 import json
 from datetime import datetime

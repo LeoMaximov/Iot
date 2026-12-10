@@ -1,29 +1,3 @@
-"""Conduz uma sessão de coleta completa e guarda tudo em uma pasta.
-
-Passos, em ordem:
-  1. confere o voluntário no cadastro (com data de consentimento);
-  2. cria dados/reais/<AAAAMMDD_HHMMSS>_<voluntario>_<treino>/ com metadados.json;
-  3. se --porta foi dada, grava a serial do painel (serial_logger.py) em segundo plano;
-  4. roda o guia ao vivo (guia/executar.py ao-vivo) com o perfil do voluntário;
-  5. encerra a gravação serial e exporta a telemetria do ThingsBoard do período;
-  6. trata a sessão (preparar_dados_reais.py).
-
-As credenciais do ThingsBoard vêm de TB_URL, TB_USUARIO e TB_SENHA, definidas no
-terminal antes de rodar. Ctrl+C durante o treino encerra o guia e segue para a
-exportação, sem perder o que já foi registrado.
-
-Para o app (app/servidor.py), três opções a mais:
-  --estado ARQUIVO            grava {"pid", "sessao", "fase", ...} a cada fase
-  --parar-se-existir ARQUIVO  repassado ao guia: o arquivo aparece, o treino encerra
-  --progresso ARQUIVO         repassado ao guia: estado ao vivo a cada segundo
-A saída de tudo (esta e a dos programas chamados) também vai para <sessão>/console.log.
-
-Uso:
-  python tools/coletar_sessao.py --voluntario V01 --treino progressivo --porta COM8
-  python tools/coletar_sessao.py --voluntario V01 --fc-repouso 64     # sem serial
-  python tools/coletar_sessao.py --voluntario V01 --ensaio --escala 0.1  # sem hardware nem nuvem
-"""
-
 import argparse
 import json
 import os
@@ -49,12 +23,7 @@ FASES_FINAIS = ("concluida", "cancelada", "erro")
 
 
 def roda_ate_terminar(comando):
-    """Roda o comando, repassa a saída dele linha a linha e espera ele terminar, mesmo com Ctrl+C.
 
-    O Ctrl+C chega ao filho também; subprocess.run o mataria 0,25 s depois, antes
-    de o guia salvar o registro. Aqui o filho decide quando terminar. A saída passa
-    por sys.stdout, que na coleta também grava o console.log da sessão.
-    """
     ambiente = {**os.environ, "PYTHONUNBUFFERED": "1", "PYTHONIOENCODING": "utf-8"}
     processo = subprocess.Popen(comando, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                 env=ambiente)
@@ -68,7 +37,6 @@ def roda_ate_terminar(comando):
 
 
 class Duplica:
-    """Escreve no terminal e em um arquivo ao mesmo tempo (o console.log da sessão)."""
 
     def __init__(self, terminal, arquivo):
         self.terminal, self.arquivo = terminal, arquivo

@@ -1,35 +1,3 @@
-"""Trata as sessões de coleta (dados/reais/<sessao>/) e monta a tabela de treino.
-
-Para cada sessão:
-  1. alinha no tempo do guia (segundos desde o início do treino) as fontes de BPM:
-     serial do painel (*_R.csv, 10 Hz) > ThingsBoard (*_TB.csv, 1 Hz) > próprio guia;
-  2. limpa o BPM: sem contato, fora de 40-220 BPM ou travado no mesmo valor por 15 s;
-  3. resume em uma linha por segundo           -> processado/serie_1hz.csv
-  4. mede a qualidade do enlace e do sinal     -> processado/qualidade.json
-  5. resume cada etapa no trecho de regime     -> processado/etapas.csv
-  6. desenha a sessão                          -> processado/sessao.png
-
-Depois junta todas as sessões já tratadas da pasta:
-  dados/reais/tabela_treino.csv      etapas em regime; entrada de treinar_modelo.py --reais
-  dados/reais/etapas_todas.csv       todas as etapas, com o motivo de exclusão
-  dados/reais/qualidade_sessoes.csv  uma linha por sessão
-
-Regime: a FC leva de 30 a 90 s para estabilizar depois de uma troca de
-velocidade. De cada etapa usa-se só o trecho depois do primeiro minuto (ou da
-metade, se a etapa for curta), e a etapa só entra no treino se durar 120 s ou
-mais, tiver velocidade constante, BPM válido em 60% do trecho, cadência de quem
-está se movendo e FC sem deriva forte. Etapas de recuperação, desaquecimento e
-alerta ficam de fora, como a fase de recuperação no dataset público.
-
-Limitação: sem cinta de referência, o "fc" da tabela é o BPM da braçadeira
-tratado. As contagens manuais de pulso (referencia_manual.csv) dão só uma
-estimativa grosseira do erro.
-
-Uso:
-  python tools/preparar_dados_reais.py                       # todas as sessões
-  python tools/preparar_dados_reais.py dados/reais/<sessao>  # uma sessão
-"""
-
 import argparse
 import json
 import sys
@@ -43,18 +11,18 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(RAIZ / "guia"))
 
-import voluntarios as cadastro  # noqa: E402
+import voluntarios as cadastro  
 
 BPM_MIN, BPM_MAX = 40, 220
-TRAVADO_S = 15            # mesmo BPM por este tempo = sensor travado
-LACUNA_S = 3              # segundos seguidos sem nenhuma amostra = lacuna
-ESPERA_REGIME_S = 60      # descarta o início de cada etapa (FC ainda subindo)
-DURACAO_REGIME_S = 120    # etapas mais curtas não chegam ao regime
+TRAVADO_S = 15            
+LACUNA_S = 3              
+ESPERA_REGIME_S = 60      
+DURACAO_REGIME_S = 120    
 JANELA_MIN_S = 20
 COBERTURA_MIN = 0.6
 SPM_PARADO = 40
-DERIVA_MAX = 8.0          # BPM/min dentro do trecho de regime
-JANELA_REF_S = 15         # contagem manual: 15 s de pulso x 4
+DERIVA_MAX = 8.0          
+JANELA_REF_S = 15         
 FORA_DO_TREINO = {"ALERTA", "RECUPERAR", "DESAQUECER"}
 
 

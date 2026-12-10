@@ -1,25 +1,3 @@
-"""Cadastro de voluntários da coleta de dados reais (dados/reais/voluntarios.csv).
-
-Cada pessoa é identificada só por um código (V01, V02...). O nome e o termo de
-autorização ficam fora do projeto, com a equipe; aqui vai apenas a data em que
-a autorização foi dada. Sem essa data, a coleta e o tratamento recusam a pessoa.
-
-Colunas:
-  id            código do voluntário (V01, V02...)
-  idade         anos
-  sexo          M ou F
-  peso_kg       kg
-  altura_cm     cm
-  fc_repouso    BPM em repouso (pode ser sobrescrita na hora da sessão)
-  vel_max       maior velocidade que o guia pode recomendar para a pessoa, km/h
-  consentimento data da autorização (AAAA-MM-DD)
-  observacao    texto livre (sem dados que identifiquem a pessoa)
-
-Uso:
-  python tools/voluntarios.py listar
-  python tools/voluntarios.py adicionar --id V02 --idade 24 --sexo F --peso 58 \\
-      --altura 165 --fc-repouso 66 --consentimento 2026-11-25
-"""
 
 import argparse
 import csv
@@ -47,7 +25,7 @@ def cria_cadastro(raiz=PASTA_REAIS):
 
 
 def carrega(raiz=PASTA_REAIS):
-    """Dicionário id -> registro (com números já convertidos)."""
+
     caminho = caminho_cadastro(raiz)
     if not caminho.exists():
         return {}
@@ -68,7 +46,6 @@ def carrega(raiz=PASTA_REAIS):
 
 
 def valida(voluntario):
-    """Lista de problemas que impedem usar o voluntário (vazia = pode usar)."""
     problemas = []
     if not voluntario.get("consentimento"):
         problemas.append("sem data de consentimento registrada")
@@ -97,11 +74,6 @@ def _arquivo_ultimo(raiz):
 
 
 def proximo_codigo(raiz=PASTA_REAIS):
-    """Primeiro código nunca usado: V01, V02... (V100 depois de V99).
-
-    Um código apagado não volta a ser emitido: como o acesso ao histórico é só pelo
-    código, quem conhecia o código antigo veria os treinos da pessoa nova.
-    """
     numeros = [int(i[1:]) for i in carrega(raiz) if i[:1] == "V" and i[1:].isdigit()]
     try:
         numeros.append(int(_arquivo_ultimo(raiz).read_text(encoding="utf-8").strip()))
@@ -123,7 +95,7 @@ def _registra_emitido(codigo, raiz):
 
 
 def _grava_todos(voluntarios, raiz):
-    """Reescreve o cadastro inteiro (troca atômica: nunca fica um CSV pela metade)."""
+
     caminho = cria_cadastro(raiz)
     temporario = caminho.with_suffix(".tmp")
     with open(temporario, "w", newline="", encoding="utf-8") as f:
@@ -134,7 +106,7 @@ def _grava_todos(voluntarios, raiz):
 
 
 def adiciona(novo, raiz=PASTA_REAIS):
-    """Acrescenta um registro já validado. Devolve o caminho do cadastro."""
+
     if novo["id"] in carrega(raiz):
         raise ValueError(f"{novo['id']} já está cadastrado")
     caminho = cria_cadastro(raiz)
@@ -145,7 +117,6 @@ def adiciona(novo, raiz=PASTA_REAIS):
 
 
 def atualiza(id_voluntario, campos, raiz=PASTA_REAIS):
-    """Muda campos de um registro e devolve (registro, problemas). Só grava se não houver problemas."""
     voluntarios = carrega(raiz)
     if id_voluntario not in voluntarios:
         raise KeyError(id_voluntario)
@@ -158,7 +129,7 @@ def atualiza(id_voluntario, campos, raiz=PASTA_REAIS):
 
 
 def remove(id_voluntario, raiz=PASTA_REAIS):
-    """Tira a linha do voluntário do cadastro. Devolve True se ela existia."""
+   
     voluntarios = carrega(raiz)
     if voluntarios.pop(id_voluntario, None) is None:
         return False
@@ -168,7 +139,7 @@ def remove(id_voluntario, raiz=PASTA_REAIS):
 
 
 def obtem(id_voluntario, raiz=PASTA_REAIS):
-    """Registro do voluntário, ou encerra com a explicação do problema."""
+    
     voluntarios = carrega(raiz)
     if id_voluntario not in voluntarios:
         cria_cadastro(raiz)

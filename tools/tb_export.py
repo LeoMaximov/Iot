@@ -1,16 +1,3 @@
-"""Exporta para CSV as séries temporais que o ThingsBoard armazenou.
-
-Serve de evidência de que a telemetria publicada por MQTT chegou à plataforma.
-O arquivo sai como <base>_TB.csv, no formato lido pelo plot_coleta.py.
-
-Uso:
-  # últimos 15 minutos, junto de uma coleta já gravada pelo serial_logger
-  python tools/tb_export.py --minutos 15 --base dados/brutos/20261114_101500_T3_esteira
-
-  # intervalo explícito (hora local)
-  python tools/tb_export.py --inicio "2026-11-14 10:15" --fim "2026-11-14 10:30" --base dados/brutos/T3
-"""
-
 import argparse
 import sys
 import time
@@ -54,15 +41,14 @@ def main():
     if not id_dispositivo:
         sys.exit(f'Dispositivo "{args.dispositivo}" não encontrado.')
 
-    # O ThingsBoard Cloud recusa consultas com limit acima de 50000 pontos por chave.
-    # Se alguma chave vier cheia, busca o resto a partir do último instante recebido.
+  
     dados, desde = {}, inicio
     while True:
         resposta = tb.get(f"/api/plugins/telemetry/DEVICE/{id_dispositivo}/values/timeseries",
                           keys=args.chaves, startTs=desde, endTs=fim, limit=LIMITE_CONSULTA,
                           agg="NONE", orderBy="ASC")
         if resposta.status_code != 200:
-            # Mostra o motivo que o ThingsBoard deu, em vez de um traceback genérico.
+
             sys.exit(f"ThingsBoard recusou a consulta (HTTP {resposta.status_code}): "
                      f"{resposta.text[:500]}")
         parte = resposta.json()

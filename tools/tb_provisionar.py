@@ -1,11 +1,3 @@
-"""Cria (se ainda não existir) o dispositivo do painel no ThingsBoard e mostra o token.
-
-O token impresso vai em TB_TOKEN no arquivo firmware/painel/secrets.h.
-
-Uso:
-  python tools/tb_provisionar.py
-  python tools/tb_provisionar.py --url http://localhost:8080 --dispositivo "GCP-Esteira Painel"
-"""
 
 import argparse
 

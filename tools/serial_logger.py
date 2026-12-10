@@ -1,21 +1,3 @@
-"""Grava em CSV as linhas "CSV,<tipo>,..." que o firmware imprime na serial.
-
-Tipos de registro:
-  E  braçadeira (emissora), 50 Hz: sinal bruto do acelerômetro e do PPG
-  R  painel (receptora), 10 Hz: cada pacote ESP-NOW recebido
-  M  painel (receptora), 1 Hz: resultado de cada publicação MQTT
-
-Para cada tipo que aparecer é criado um arquivo
-  <saida>/<AAAAMMDD_HHMMSS>_<teste>_<tipo>.csv
-com a coluna t_pc (segundos desde o início da gravação, relógio do PC) na frente.
-As demais linhas (mensagens de diagnóstico) vão para o console e para um .log.
-
-Exemplos:
-  python tools/serial_logger.py --porta COM5 --teste T1_repouso --ref-bpm 72
-  python tools/serial_logger.py --porta COM6 --teste T2_140spm --ref-spm 140 --duracao 60
-  python tools/serial_logger.py --listar
-"""
-
 import argparse
 import csv
 import json

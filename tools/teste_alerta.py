@@ -1,12 +1,4 @@
-"""Teste de bancada do alerta local (A6) do painel.
 
-Envia ao painel um definirEtapa com um limite de alerta baixo, para o alerta
-disparar com uma FC normal em repouso (por exemplo, o dedo no sensor).
-Não controla a esteira: o painel só mostra informações.
-
-Uso (com TB_URL, TB_USUARIO e TB_SENHA definidos no terminal):
-  python tools/teste_alerta.py --limite 60 --segundos 60
-"""
 
 import argparse
 import sys

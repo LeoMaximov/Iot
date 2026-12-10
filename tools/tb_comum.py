@@ -1,4 +1,4 @@
-"""Funções compartilhadas pelos scripts que falam com a API REST do ThingsBoard."""
+
 
 import os
 import sys

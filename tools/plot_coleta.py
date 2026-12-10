@@ -1,19 +1,3 @@
-"""Gera os gráficos e o resumo numérico de uma coleta gravada pelo serial_logger.py.
-
-Uso:
-  python tools/plot_coleta.py dados/brutos                       # todas as coletas da pasta
-  python tools/plot_coleta.py dados/brutos/20261114_101500_T2    # uma coleta (base, sem sufixo)
-  python tools/plot_coleta.py <base> --janela 30 40              # trecho do zoom do sinal bruto
-
-Para cada coleta <base> lê o que existir entre
-  <base>_E.csv   sinal bruto da braçadeira (50 Hz)
-  <base>_R.csv   pacotes recebidos pelo painel (10 Hz)
-  <base>_M.csv   publicações MQTT (1 Hz)
-  <base>_TB.csv  séries exportadas do ThingsBoard (tb_export.py)
-  <base>_meta.json
-e grava as figuras PNG e um <base>_resumo.md na pasta de saída (docs/figuras).
-"""
-
 import argparse
 import json
 import sys
